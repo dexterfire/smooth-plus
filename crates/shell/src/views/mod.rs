@@ -190,19 +190,51 @@ pub fn radius(w: &What, h: f32) -> f32 {
 }
 pub fn radius_for(w: &What, h: f32, skin: smooth_core::config::Skin) -> f32 {
     use smooth_core::config::Skin;
-    let r = match w {
-        What::Island(_) => (h / 2.0).min(24.0),
-        What::Menu(_) => 18.0,
-        What::Carried(_) => 15.0,
-        What::Tip(_) => 11.0,
-        What::Widget(_) | What::Weather | What::Windows(_) => 24.0,
-        _ => 28.0,
-    };
     match skin {
-        Skin::Aero | Skin::Seven => (r * 0.45).max(4.0),
-        Skin::Rocket => (r * 0.22).max(2.0),
-        Skin::Mac => (r * 0.8).max(6.0),
-        Skin::Smooth => r,
+        Skin::Smooth => match w {
+            What::Island(_) => (h / 2.0).min(24.0),
+            What::Menu(_) => 18.0,
+            What::Carried(_) => 15.0,
+            What::Tip(_) => 11.0,
+            What::Widget(_) | What::Weather | What::Windows(_) => 24.0,
+            _ => 28.0,
+        },
+        Skin::Aero => match w {
+            What::Island(_) => 8.0,
+            What::Menu(_) | What::Tip(_) => 8.0,
+            What::Carried(_) => 10.0,
+            _ => 12.0,
+        },
+        Skin::Seven => match w {
+            What::Island(_) => 10.0,
+            What::Menu(_) | What::Tip(_) => 9.0,
+            What::Carried(_) => 11.0,
+            _ => 14.0,
+        },
+        Skin::Rocket => match w {
+            What::Island(_) => 6.0,
+            What::Menu(_) | What::Tip(_) => 6.0,
+            What::Carried(_) => 8.0,
+            _ => 10.0,
+        },
+        Skin::Mac => match w {
+            What::Island(_) => (h * 0.36).clamp(12.0, 18.0),
+            What::Menu(_) => 14.0,
+            What::Carried(_) => 14.0,
+            What::Tip(_) => 10.0,
+            _ => 22.0,
+        },
+    }
+}
+/// Corner radius for the unified floating dock plate in `BarMode::Dock`.
+pub fn dock_radius(h: f32, skin: smooth_core::config::Skin) -> f32 {
+    use smooth_core::config::Skin;
+    match skin {
+        Skin::Smooth => (h / 2.0).min(26.0),
+        Skin::Aero => 10.0,
+        Skin::Seven => 12.0,
+        Skin::Rocket => 8.0,
+        Skin::Mac => 18.0,
     }
 }
 

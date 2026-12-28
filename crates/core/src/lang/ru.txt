@@ -574,3 +574,11 @@ Drag islands along the bar to arrange them, or move them here. Pin one to a corn
 Free = Свободно
 Move left = Сдвинуть влево
 Move right = Сдвинуть вправо
+Vista = Vista
+Win 7 Aero = Win 7 Aero
+Bar shape = Форма панели
+Separate glass islands, a unified dock, or a full-width bar = Отдельные островки, единый док или сплошная полоса во всю ширину
+Dock = Единый док
+Full bar = Сплошная
+Edge offset = Отступ от края
+Move the island groups closer to or higher from the screen edge = Опустить облачка групп ближе к краю экрана или поднять выше

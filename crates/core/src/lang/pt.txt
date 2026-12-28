@@ -578,3 +578,11 @@ Drag islands along the bar to arrange them, or move them here. Pin one to a corn
 Free = Livre
 Move left = Mover para a esquerda
 Move right = Mover para a direita
+Vista = Vista
+Win 7 Aero = Win 7 Aero
+Bar shape = Forma da barra
+Separate glass islands, a unified dock, or a full-width bar = Ilhas separadas, dock unificado ou barra contínua
+Dock = Dock
+Full bar = Barra inteira
+Edge offset = Distância da borda
+Move the island groups closer to or higher from the screen edge = Aproxime ou eleve as ilhas em relação à borda da tela

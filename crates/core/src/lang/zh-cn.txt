@@ -577,3 +577,11 @@ Drag islands along the bar to arrange them, or move them here. Pin one to a corn
 Free = 自由
 Move left = 向左移动
 Move right = 向右移动
+Vista = Vista
+Win 7 Aero = Win 7 Aero
+Bar shape = 任务栏形态
+Separate glass islands, a unified dock, or a full-width bar = 独立玻璃岛、统一程序坞或通栏任务栏
+Dock = 统一程序坞
+Full bar = 完整通栏
+Edge offset = 边缘间距
+Move the island groups closer to or higher from the screen edge = 将浮岛组贴近或抬离屏幕边缘

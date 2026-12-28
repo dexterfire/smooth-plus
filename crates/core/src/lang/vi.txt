@@ -578,3 +578,11 @@ Drag islands along the bar to arrange them, or move them here. Pin one to a corn
 Free = Tự do
 Move left = Chuyển sang trái
 Move right = Chuyển sang phải
+Vista = Vista
+Win 7 Aero = Win 7 Aero
+Bar shape = Dạng thanh
+Separate glass islands, a unified dock, or a full-width bar = Các đảo tách biệt, dock liền khối hoặc thanh toàn chiều rộng
+Dock = Dock liền
+Full bar = Thanh đầy đủ
+Edge offset = Khoảng cách mép
+Move the island groups closer to or higher from the screen edge = Đưa các nhóm đảo gần mép màn hình hơn hoặc nâng cao hơn

@@ -576,3 +576,11 @@ Drag islands along the bar to arrange them, or move them here. Pin one to a corn
 Free = 자유
 Move left = 왼쪽으로
 Move right = 오른쪽으로
+Vista = Vista
+Win 7 Aero = Win 7 Aero
+Bar shape = 바 형태
+Separate glass islands, a unified dock, or a full-width bar = 개별 아일랜드, 통합 독 또는 전체 너비 바
+Dock = 통합 독
+Full bar = 전체 바
+Edge offset = 가장자리 간격
+Move the island groups closer to or higher from the screen edge = 아일랜드 그룹을 화면 가장자리에 가깝게 또는 높게 이동합니다

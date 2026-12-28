@@ -577,3 +577,11 @@ Drag islands along the bar to arrange them, or move them here. Pin one to a corn
 Free = Serbest
 Move left = Sola taşı
 Move right = Sağa taşı
+Vista = Vista
+Win 7 Aero = Win 7 Aero
+Bar shape = Çubuk biçimi
+Separate glass islands, a unified dock, or a full-width bar = Ayrı adacıklar, birleşik dock veya tam genişlikte çubuk
+Dock = Birleşik dock
+Full bar = Tam çubuk
+Edge offset = Kenar boşluğu
+Move the island groups closer to or higher from the screen edge = Adacıkları ekran kenarına yaklaştırın veya yükseltin

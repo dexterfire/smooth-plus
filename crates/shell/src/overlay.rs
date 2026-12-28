@@ -8,8 +8,8 @@ use crate::views;
 use crate::win;
 use smooth_compose::parts::{Frame, Lens};
 use smooth_compose::play::{Away, Carrier, Held, Touch};
-use smooth_compose::{Backdrop, Bitmap, Gfx, GlassStyle, Layer, Thumbs};
-use smooth_core::config::{Edge, Island, Skin};
+use smooth_compose::{Backdrop, Bitmap, Gfx, Glass, GlassFinish, GlassStyle, Layer, Shape, Thumbs};
+use smooth_core::config::{BarMode, Edge, Island, Skin};
 use smooth_core::{rect, Rect};
 use smooth_motion::Motion;
 use smooth_platform::taskbar::Strip;
@@ -152,6 +152,9 @@ pub struct Overlay {
     pub bar: Vec<(Island, Surface)>,
     /// What takes each of them over the edge and back.
     carriers: Vec<(Island, Carrier)>,
+    /// Unified glass backdrop behind the bar in `BarMode::Dock` and `BarMode::Full`.
+    plate: Option<Glass>,
+    plate_rect: Option<(Rect, f32)>,
     pop: Option<Surface>,
     sheet: Option<Surface>,
     menu: Option<Surface>,
@@ -210,7 +213,7 @@ impl Overlay {
             bars,
             panels,
             touch,
-            style: GlassStyle::new(gfx, Backdrop::Solid, scale, Self::shadow(st), st.cfg.look.shadow)?,
+            style: GlassStyle::new(gfx, Backdrop::Solid, scale, Self::shadow(st), st.cfg.look.shadow, Self::finish(st))?,
             wall: None,
             lens: Lens::new(gfx)?,
             thumbs: Thumbs::new(show),
@@ -220,6 +223,8 @@ impl Overlay {
             strip_at: None,
             bar: vec![],
             carriers: vec![],
+            plate: None,
+            plate_rect: None,
             pop: None,
             sheet: None,
             menu: None,
@@ -244,10 +249,20 @@ impl Overlay {
     fn shadow(st: &State) -> f32 {
         let base = if st.pal.dark { 1.0 } else { 0.55 };
         match st.cfg.look.skin {
-            Skin::Aero | Skin::Seven => base * 0.55,
-            Skin::Rocket => base * 0.30,
-            Skin::Mac => base * 1.25,
+            Skin::Aero => base * 0.72,
+            Skin::Seven => base * 0.62,
+            Skin::Rocket => base * 0.35,
+            Skin::Mac => base * 1.15,
             Skin::Smooth => base,
+        }
+    }
+    fn finish(st: &State) -> GlassFinish {
+        match st.cfg.look.skin {
+            Skin::Smooth => GlassFinish::Smooth,
+            Skin::Aero => GlassFinish::Vista,
+            Skin::Seven => GlassFinish::Seven,
+            Skin::Rocket => GlassFinish::Rocket,
+            Skin::Mac => GlassFinish::Mac,
         }
     }
     /// Pixels of the window as units of the interface.
@@ -273,7 +288,10 @@ impl Overlay {
             }
             None => Backdrop::Live,
         };
-        self.style = GlassStyle::new(&self.gfx, backdrop, self.scale, Self::shadow(st), st.cfg.look.shadow)?;
+        self.style = GlassStyle::new(&self.gfx, backdrop, self.scale, Self::shadow(st), st.cfg.look.shadow, Self::finish(st))?;
+        if let Some(p) = &self.plate {
+            p.style(&self.style, &st.pal)?;
+        }
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
         for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.tip, &mut self.cargo].into_iter().flatten()) {
             s.redo(&cx, &self.style)?;
@@ -289,7 +307,7 @@ impl Overlay {
             self.strip_at = None;
             return;
         }
-        let height = (layout::STRIP * self.scale).round() as i32;
+        let height = (layout::strip(st) * self.scale).round() as i32;
         self.strip.get_or_insert_with(|| Strip::new(self.show, win::STRIP)).set(&self.m, st.cfg.bar.edge == Edge::Top, height);
         self.strip_at = Some(Instant::now());
     }
@@ -298,7 +316,7 @@ impl Overlay {
         if self.strip.is_none() || self.strip_at.is_some_and(|t| t.elapsed() < Duration::from_secs(1)) {
             return;
         }
-        let height = (layout::STRIP * self.scale).round() as i32;
+        let height = (layout::strip(st) * self.scale).round() as i32;
         let top = st.cfg.bar.edge == Edge::Top;
         if smooth_platform::taskbar::work_area(self.m.id).is_some_and(|w| smooth_platform::taskbar::strip_uncovered(w, &self.m, top, height)) {
             self.reserve(st, true);
@@ -306,7 +324,8 @@ impl Overlay {
     }
     /// The part of the monitor the bar needs, down to the edge: `left, top, right, bottom`.
     pub fn area(&self, st: &State) -> (i32, i32, i32, i32) {
-        let (m, h) = (&self.m, ((layout::STRIP + 4.0 - layout::MARGIN) * self.scale).round() as i32);
+        let span = if st.cfg.bar.mode == BarMode::Full { layout::FULL_BAR_H } else { views::bar::PILL_H + layout::edge_margin(st) };
+        let (m, h) = (&self.m, (span * self.scale).round() as i32);
         match st.cfg.bar.edge {
             Edge::Bottom => (m.x, m.y + m.h - h, m.x + m.w, m.y + m.h),
             Edge::Top => (m.x, m.y, m.x + m.w, m.y + h),
@@ -399,6 +418,45 @@ impl Overlay {
             s.glass.pop_out(motion.popover())?;
             let c = self.carriers.iter().position(|c| c.0 == i).map(|k| self.carriers.remove(k).1);
             self.leaving.push((s, c));
+        }
+
+        // Unified glass plate for `BarMode::Dock` and `BarMode::Full`.
+        let want_plate = layout::bar_plate(st, self.ctx, &places, grown);
+        self.plate_rect = want_plate;
+        match (want_plate.filter(|_| self.side == Side::Here), &self.plate) {
+            (Some((pr, rad)), None) => {
+                let g = Glass::new(&self.gfx, size)?;
+                g.style(&self.style, &st.pal)?;
+                g.set_anchor(edge.0, edge.1)?;
+                self.bars.Children()?.InsertAtBottom(&g.root)?;
+                g.move_to(Shape { rect: px(pr, self.scale), radius: rad * self.scale }, None)?;
+                g.show()?;
+                self.plate = Some(g);
+            }
+            (Some((pr, rad)), Some(g)) => {
+                let shape = Shape { rect: px(pr, self.scale), radius: rad * self.scale };
+                if !g.visible() {
+                    g.move_to(shape, None)?;
+                    g.show()?;
+                } else {
+                    let spring = if unseen { None } else { motion.panel() };
+                    g.move_to(shape, spring)?;
+                }
+            }
+            (None, Some(g)) => {
+                g.hide()?;
+            }
+            (None, None) => {}
+        }
+        for (i, s) in &self.bar {
+            let own_chrome = match st.cfg.bar.mode {
+                BarMode::Islands => true,
+                _ if self.side != Side::Here => true,
+                _ if !matches!(s.what, What::Island(_)) => true,
+                BarMode::Dock => st.cfg.bar.anchors.contains_key(i),
+                BarMode::Full => false,
+            };
+            s.glass.set_chrome(own_chrome)?;
         }
 
         if first {
@@ -601,6 +659,12 @@ impl Overlay {
             let y = if st.cfg.bar.edge == Edge::Bottom { self.m.h - strip } else { 0 };
             v.push((0, y, self.m.w, y + strip, 0));
         }
+        if self.side == Side::Here {
+            if let Some((pr, rad)) = self.plate_rect {
+                let r = px(pr, k);
+                v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, (rad * k) as i32));
+            }
+        }
         let resting: Vec<Rect> = self.bar.iter().filter(|b| self.side.shows(b.0) && matches!(b.1.what, What::Island(_))).map(|b| self.to_the_edge(st, b.0, b.1.rect)).collect();
         for r in resting {
             let r = px(r, k);
@@ -766,6 +830,23 @@ impl Overlay {
             self.alone = alone;
         }
         let time = self.carry(st, motion, from, |i| Some(side.shows(i)).filter(|on| *on != was.shows(i)));
+        if let Some(p) = &self.plate {
+            if side == Side::Here && self.plate_rect.is_some() {
+                let _ = p.show();
+            } else {
+                let _ = p.pop_out(motion.popover());
+            }
+        }
+        for (i, s) in &self.bar {
+            let own_chrome = match st.cfg.bar.mode {
+                BarMode::Islands => true,
+                _ if side != Side::Here => true,
+                _ if !matches!(s.what, What::Island(_)) => true,
+                BarMode::Dock => st.cfg.bar.anchors.contains_key(i),
+                BarMode::Full => false,
+            };
+            let _ = s.glass.set_chrome(own_chrome);
+        }
         if side == Side::Gone {
             // Gone from the screen altogether, so the system can hand it to the video or the game.
             self.hide_at = Some(Instant::now() + time + Duration::from_millis(60));

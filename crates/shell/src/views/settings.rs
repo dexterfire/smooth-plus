@@ -232,10 +232,18 @@ fn rows(l: &mut List, p: Page) {
                 tr("Minimal stylisation inspired by classic shells"),
                 picks!(cfg.look.skin, look.skin;
                     tr("Smooth") => Skin::Smooth,
-                    tr("Aero") => Skin::Aero,
-                    tr("Windows 7") => Skin::Seven,
+                    tr("Vista") => Skin::Aero,
+                    tr("Win 7 Aero") => Skin::Seven,
                     tr("Rocketbar") => Skin::Rocket,
                     "macOS" => Skin::Mac),
+            );
+            l.pick(
+                tr("Bar shape"),
+                tr("Separate glass islands, a unified dock, or a full-width bar"),
+                picks!(cfg.bar.mode, bar.mode;
+                    tr("Islands") => BarMode::Islands,
+                    tr("Dock") => BarMode::Dock,
+                    tr("Full bar") => BarMode::Full),
             );
             accent(l);
             l.field(tr("Typeface"), tr("Name of an installed font; empty for the system one"), Field::Font, "Segoe UI");
@@ -257,11 +265,16 @@ fn rows(l: &mut List, p: Page) {
                 picks!(cfg.bar.align, bar.align; tr("Center") => BarAlign::Center, tr("Left") => BarAlign::Left, tr("Right") => BarAlign::Right),
             );
             l.toggle(tr("Start in the middle"), tr("Centre the app icons and open Start in the middle of the screen"), cfg.bar.start_centered, |c| c.bar.start_centered ^= true);
-            l.pick(
-                tr("Dock height"),
-                tr("How high floating groups sit above the bar"),
-                picks!(cfg.bar.dock, bar.dock; tr("Near") => Dock::Near, tr("Middle") => Dock::Middle, tr("Far") => Dock::Far),
-            );
+            if cfg.bar.mode != BarMode::Full {
+                if let Some(q) = l.row(tr("Edge offset"), tr("Move the island groups closer to or higher from the screen edge"), 250.0) {
+                    let offset = cfg.bar.edge_offset;
+                    let slider = rect(q.right() - 198.0, q.cy() - 14.0, 132.0, 28.0);
+                    let range = Bar::EDGE_OFFSET_MAX - Bar::EDGE_OFFSET_MIN;
+                    l.ui.slider(slider, (offset - Bar::EDGE_OFFSET_MIN) / range, None, tr("Edge offset"), Slide::EdgeOffset);
+                    let color = l.ui.c.text;
+                    l.ui.right(&format!("{} px", offset as u32), rect(q.right() - 58.0, q.y, 58.0, q.h), 12.5, 400, color);
+                }
+            }
             l.toggle(tr("On every screen"), "", cfg.bar.all_screens, |c| c.bar.all_screens ^= true);
             if cfg.bar.all_screens {
                 l.pick(
@@ -326,6 +339,8 @@ fn rows(l: &mut List, p: Page) {
                     x += 34.0;
                     if on {
                         l.ui.icon_button(r, glyph, label, Act::Set(act));
+                    } else {
+                        l.ui.p.icon(glyph, r, 13.0, l.ui.c.faint);
                     }
                 }
             }

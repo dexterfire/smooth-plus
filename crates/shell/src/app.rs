@@ -1197,35 +1197,14 @@ impl App {
             },
             reduced: !sys.animations,
         };
-        self.st.pal = Palette::new(dark, accent, cfg.look.tint);
-        // Skin is a minimal stylisation on top of the same glass: hue, body and rim.
-        let skin = cfg.look.skin;
-        if skin != Skin::Smooth {
-            let (hue, sat, light) = match skin {
-                Skin::Aero => (0.57, 0.55, 0.90),
-                Skin::Seven => (0.58, 0.45, 0.93),
-                Skin::Rocket => (0.62, 0.22, 0.09),
-                Skin::Mac => (0.60, 0.12, if dark { 0.16 } else { 0.96 }),
-                Skin::Smooth => unreachable!(),
-            };
-            let base = Color::from_hsl(hue, sat, light);
-            let strength = if skin == Skin::Mac { 0.86 } else { cfg.look.tint };
-            let p = Palette::new(dark, accent, strength);
-            self.st.pal = Palette {
-                tint: (base.alpha(strength), base.alpha((strength + 0.06).min(0.97))),
-                solid: base,
-                rim: if dark { Color::WHITE.alpha(0.24) } else { Color::WHITE.alpha(0.82) },
-                ..p
-            };
-        }
+        self.st.pal = skin_palette(dark, accent, cfg.look.tint, cfg.look.skin);
     }
     /// Without transparency in Windows there is nothing to blur.
     fn solid(&self) -> bool {
-        !self.st.look.transparency || self.st.cfg.look.glass == Glass::Solid || self.st.cfg.look.skin == Skin::Rocket
+        !self.st.look.transparency || self.st.cfg.look.glass == Glass::Solid
     }
     fn wallpaper_glass(&self) -> bool {
         self.st.cfg.look.glass == Glass::Wallpaper
-            || matches!(self.st.cfg.look.skin, Skin::Rocket | Skin::Mac)
             || (self.st.cfg.look.glass == Glass::Live && !util::win11())
     }
     pub fn restyle(&mut self) {
@@ -2156,7 +2135,18 @@ impl App {
         }
         let g = |c: &Config| {
             let g = &c.general;
-            (g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.home.notifications, c.bar.reserve_space, c.bar.hide)
+            (
+                g.replace_taskbar,
+                g.win_key,
+                g.alt_tab,
+                g.media_keys,
+                g.clips_key && c.feeds.clipboard,
+                c.home.notifications,
+                c.bar.reserve_space,
+                c.bar.hide,
+                c.bar.mode,
+                c.bar.edge_offset.to_bits(),
+            )
         };
         if g(&was) != g(&now) {
             self.take_over();
@@ -2201,7 +2191,7 @@ impl App {
         if (was.bar.order != now.bar.order || was.bar.disk != now.bar.disk) && now.bar.order.contains(&Island::Disk) {
             self.later(Tick::Stats, 0);
         }
-        if was.bar.icons != now.bar.icons || was.bar.magnify != now.bar.magnify || was.bar.icon_size != now.bar.icon_size {
+        if was.bar.icons != now.bar.icons || was.bar.magnify != now.bar.magnify || was.bar.icon_size != now.bar.icon_size || was.bar.mode != now.bar.mode {
             self.after(Tick::Restyle, 0);
         }
         self.dirty = topic::ALL;
@@ -2283,6 +2273,119 @@ fn active_levels(listening: bool, playing: bool, incoming: [f32; os::audio::BAND
     (listening && playing).then_some(incoming)
 }
 
+/// Minimalist skin palette built on top of `Palette::new`, guaranteeing readable contrast
+/// in both dark and light themes while capturing each classic shell's visual material.
+pub fn skin_palette(dark: bool, accent: Color, tint: f32, skin: Skin) -> Palette {
+    let p = Palette::new(dark, accent, tint);
+    if skin == Skin::Smooth {
+        return p;
+    }
+    let strength = tint.clamp(0.3, 0.95);
+    match skin {
+        // Windows Vista: smoky obsidian glass (dark) or refined pearl-slate glass (light), crisp silver-ice rim.
+        Skin::Aero => {
+            let (top, bot, solid, a0, a1, rim) = if dark {
+                let s = (strength * 0.96).clamp(0.45, 0.94);
+                (
+                    Color::from_hsl(206.0, 0.24, 0.11),
+                    Color::from_hsl(210.0, 0.26, 0.055),
+                    Color::from_hsl(208.0, 0.20, 0.09),
+                    s,
+                    (s + 0.08).min(0.97),
+                    Color::from_hsl(200.0, 0.45, 0.88).alpha(0.42),
+                )
+            } else {
+                let s = (0.72 + strength * 0.24).clamp(0.74, 0.95);
+                (
+                    Color::from_hsl(206.0, 0.22, 0.96),
+                    Color::from_hsl(208.0, 0.20, 0.89),
+                    Color::from_hsl(206.0, 0.18, 0.93),
+                    s,
+                    (s + 0.05).min(0.97),
+                    Color::WHITE.alpha(0.88),
+                )
+            };
+            Palette { tint: (top.alpha(a0), bot.alpha(a1)), solid, rim, ..p }
+        }
+        // Windows 7 Aero: airy translucent glacial-sky frosted glass with bright ice rim.
+        Skin::Seven => {
+            let (top, bot, solid, a0, a1, rim) = if dark {
+                let s = (strength * 0.78).clamp(0.34, 0.84);
+                (
+                    Color::from_hsl(202.0, 0.46, 0.17),
+                    Color::from_hsl(206.0, 0.44, 0.11),
+                    Color::from_hsl(204.0, 0.36, 0.13),
+                    s,
+                    (s + 0.08).min(0.92),
+                    Color::from_hsl(198.0, 0.75, 0.90).alpha(0.56),
+                )
+            } else {
+                let s = (0.58 + strength * 0.28).clamp(0.62, 0.90);
+                (
+                    Color::from_hsl(200.0, 0.52, 0.95),
+                    Color::from_hsl(204.0, 0.46, 0.88),
+                    Color::from_hsl(202.0, 0.40, 0.92),
+                    s,
+                    (s + 0.06).min(0.94),
+                    Color::WHITE.alpha(0.94),
+                )
+            };
+            Palette { tint: (top.alpha(a0), bot.alpha(a1)), solid, rim, ..p }
+        }
+        // Rocketbar: sleek satin architectural graphite (dark) or brushed aluminum (light).
+        Skin::Rocket => {
+            let (top, bot, solid, a0, a1, rim) = if dark {
+                let s = (strength * 0.98).clamp(0.58, 0.96);
+                (
+                    Color::from_hsl(220.0, 0.10, 0.14),
+                    Color::from_hsl(220.0, 0.12, 0.08),
+                    Color::from_hsl(220.0, 0.10, 0.11),
+                    s,
+                    (s + 0.05).min(0.98),
+                    Color::WHITE.alpha(0.28),
+                )
+            } else {
+                let s = (0.76 + strength * 0.20).clamp(0.78, 0.96);
+                (
+                    Color::from_hsl(215.0, 0.10, 0.94),
+                    Color::from_hsl(215.0, 0.12, 0.87),
+                    Color::from_hsl(215.0, 0.10, 0.91),
+                    s,
+                    (s + 0.04).min(0.98),
+                    Color::WHITE.alpha(0.84),
+                )
+            };
+            Palette { tint: (top.alpha(a0), bot.alpha(a1)), solid, rim, ..p }
+        }
+        // Latest macOS (Liquid Glass): ultra-clean neutral frosted glass with luminous specular rim.
+        Skin::Mac => {
+            let (top, bot, solid, a0, a1, rim) = if dark {
+                let s = (strength * 0.72).clamp(0.32, 0.78);
+                (
+                    Color::from_hsl(220.0, 0.05, 0.16),
+                    Color::from_hsl(220.0, 0.05, 0.11),
+                    Color::from_hsl(220.0, 0.04, 0.14),
+                    s,
+                    (s + 0.06).min(0.86),
+                    Color::WHITE.alpha(0.40),
+                )
+            } else {
+                let s = (0.54 + strength * 0.28).clamp(0.58, 0.86);
+                (
+                    Color::from_hsl(220.0, 0.04, 0.98),
+                    Color::from_hsl(220.0, 0.04, 0.94),
+                    Color::from_hsl(220.0, 0.04, 0.96),
+                    s,
+                    (s + 0.05).min(0.90),
+                    Color::WHITE.alpha(0.95),
+                )
+            };
+            Palette { tint: (top.alpha(a0), bot.alpha(a1)), solid, rim, ..p }
+        }
+        Skin::Smooth => p,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2340,5 +2443,17 @@ mod tests {
         assert!(!power_source_changed(base, Some(bat(80, true, false, false, Some(240)))));
         assert!(!power_source_changed(base, Some(bat(81, true, false, false, None))));
         assert!(!power_source_changed(None, None));
+    }
+
+    #[test]
+    fn every_skin_keeps_readable_contrast_in_dark_and_light() {
+        let accent = smooth_core::color::rgb(0xfb923c);
+        for skin in [Skin::Smooth, Skin::Aero, Skin::Seven, Skin::Rocket, Skin::Mac] {
+            for dark in [true, false] {
+                let p = skin_palette(dark, accent, 0.75, skin);
+                let contrast = p.text.contrast(p.solid);
+                assert!(contrast >= 6.0, "{skin:?} dark={dark}: low contrast {contrast:.2}");
+            }
+        }
     }
 }

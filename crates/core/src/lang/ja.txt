@@ -577,3 +577,11 @@ Drag islands along the bar to arrange them, or move them here. Pin one to a corn
 Free = 固定なし
 Move left = 左へ移動
 Move right = 右へ移動
+Vista = Vista
+Win 7 Aero = Win 7 Aero
+Bar shape = バーの形状
+Separate glass islands, a unified dock, or a full-width bar = 分離アイランド、統合ドック、または全幅バー
+Dock = ドック
+Full bar = フルバー
+Edge offset = 端からの距離
+Move the island groups closer to or higher from the screen edge = アイランド群を画面端へ近づけたり高く配置します

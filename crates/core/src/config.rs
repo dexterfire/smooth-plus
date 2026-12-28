@@ -52,6 +52,7 @@ choice!(
 choice!(Glass { Live, Wallpaper, Solid });
 choice!(Theme { Dark, Light, Auto });
 choice!(Skin { Smooth, Aero, Rocket, Mac, Seven });
+choice!(BarMode { Islands, Dock, Full });
 choice!(BarAlign { Center, Left, Right });
 choice!(Dock { Near, Middle, Far });
 choice!(Corner { Left, Right });
@@ -192,11 +193,15 @@ pub struct Look {
 #[serde(default)]
 pub struct Bar {
     pub edge: Edge,
+    /// Bar surface shape: separate islands, unified floating dock, or full-width continuous bar.
+    pub mode: BarMode,
     /// Where the row of islands sits along the edge.
     pub align: BarAlign,
     /// Start opens in the middle of the screen, as in Windows 11.
     pub start_centered: bool,
-    /// How high above the edge the floating tips and popovers sit.
+    /// Vertical distance of the bar islands from the screen edge in DIP (`0` = flush, `8` = default).
+    pub edge_offset: f32,
+    /// Legacy/extra popover clearance option kept for config compatibility.
     pub dock: Dock,
     /// Islands pinned to the left or right corner stay there while others move.
     pub anchors: BTreeMap<Island, Corner>,
@@ -241,6 +246,8 @@ impl Bar {
 impl Bar {
     pub const ICON_SIZE_MIN: f32 = 16.0;
     pub const ICON_SIZE_MAX: f32 = 32.0;
+    pub const EDGE_OFFSET_MIN: f32 = 0.0;
+    pub const EDGE_OFFSET_MAX: f32 = 28.0;
 
     /// Islands pinned to a corner, in the order they were pinned.
     pub fn anchored(&self, corner: Corner) -> impl Iterator<Item = Island> + '_ {
@@ -363,8 +370,10 @@ impl Default for Bar {
         use Island::*;
         Self {
             edge: Edge::Bottom,
+            mode: BarMode::Islands,
             align: BarAlign::Center,
             start_centered: false,
+            edge_offset: 8.0,
             dock: Dock::Near,
             anchors: BTreeMap::new(),
             order: vec![Disk, Memory, Cpu, Status, Pill, Apps, Ai],
@@ -485,6 +494,7 @@ impl Config {
         }
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
         self.bar.icon_size = if self.bar.icon_size.is_finite() { self.bar.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 26.0 };
+        self.bar.edge_offset = if self.bar.edge_offset.is_finite() { self.bar.edge_offset.clamp(Bar::EDGE_OFFSET_MIN, Bar::EDGE_OFFSET_MAX).round() } else { 8.0 };
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
             self.look.accent.clear();
         }
@@ -521,12 +531,12 @@ mod tests {
     #[test]
     fn new_options_round_trip_and_defaults() {
         let c = Config::default();
-        assert_eq!((c.look.skin, c.bar.align, c.bar.dock, c.bar.start_centered), (Skin::Smooth, BarAlign::Center, Dock::Near, false));
+        assert_eq!((c.look.skin, c.bar.mode, c.bar.align, c.bar.edge_offset, c.bar.dock, c.bar.start_centered), (Skin::Smooth, BarMode::Islands, BarAlign::Center, 8.0, Dock::Near, false));
         assert!(c.bar.anchors.is_empty());
-        let mut c = Config::parse("[look]\nskin = \"mac\"\n[bar]\nstart_centered = true\nalign = \"left\"\ndock = \"far\"\nanchors = { cpu = \"left\", apps = \"right\" }");
+        let mut c = Config::parse("[look]\nskin = \"mac\"\n[bar]\nmode = \"full\"\nedge_offset = 18\nstart_centered = true\nalign = \"left\"\ndock = \"far\"\nanchors = { cpu = \"left\", apps = \"right\" }");
         assert_eq!(c.look.skin, Skin::Mac);
         assert!(c.bar.start_centered);
-        assert_eq!((c.bar.align, c.bar.dock), (BarAlign::Left, Dock::Far));
+        assert_eq!((c.bar.mode, c.bar.align, c.bar.edge_offset, c.bar.dock), (BarMode::Full, BarAlign::Left, 18.0, Dock::Far));
         assert_eq!(c.bar.anchors.get(&Island::Cpu), Some(&Corner::Left));
         assert_eq!(c.bar.anchors.get(&Island::Apps), Some(&Corner::Right));
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);

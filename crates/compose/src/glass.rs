@@ -37,15 +37,31 @@ pub enum Backdrop {
     Solid,
 }
 
+/// Surface finish of a piece of glass: tint gradient and rim refraction.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum GlassFinish {
+    #[default]
+    Smooth,
+    /// Windows Vista: smoky obsidian/pearl glass with subtle 2-band horizon reflection.
+    Vista,
+    /// Windows 7 Aero: luminous glacial frost glass with crisp top and bottom sheen.
+    Seven,
+    /// Rocketbar: sleek architectural satin bevel with crisp metallic rim.
+    Rocket,
+    /// Latest macOS: neutral frosted liquid glass with dual-edge specular rim.
+    Mac,
+}
+
 pub struct GlassStyle {
     pub backdrop: Backdrop,
     pub shadow: CompositionNineGridBrush,
     pub shadow_reach: f32,
     pub shadow_on: bool,
+    pub finish: GlassFinish,
 }
 
 impl GlassStyle {
-    pub fn new(gfx: &Rc<Gfx>, backdrop: Backdrop, scale: f32, strength: f32, shadow: bool) -> Result<GlassStyle> {
+    pub fn new(gfx: &Rc<Gfx>, backdrop: Backdrop, scale: f32, strength: f32, shadow: bool, finish: GlassFinish) -> Result<GlassStyle> {
         let (reach, corner) = ((34.0 * scale).round(), (22.0 * scale).round());
         let inset = reach + corner;
         let n = (inset * 2.0) as u32 + 2;
@@ -56,7 +72,7 @@ impl GlassStyle {
         let nine = gfx.compositor.CreateNineGridBrush()?;
         nine.SetInsets(inset)?;
         nine.SetSource(layer.brush())?;
-        Ok(GlassStyle { backdrop, shadow: nine, shadow_reach: reach, shadow_on: shadow })
+        Ok(GlassStyle { backdrop, shadow: nine, shadow_reach: reach, shadow_on: shadow, finish })
     }
 }
 
@@ -102,6 +118,8 @@ pub struct Glass {
     anchor: Cell<(f32, f32)>,
     values: RefCell<[Animated; 5]>,
     visible: Cell<bool>,
+    chrome: Cell<bool>,
+    shadow_on: Cell<bool>,
     pressed: Cell<bool>,
     lifted: Cell<f32>,
     fade_until: Cell<Option<Instant>>,
@@ -178,6 +196,8 @@ impl Glass {
             anchor: Cell::new((0.0, 0.0)),
             values: RefCell::new([Animated::new(0.0); 5]),
             visible: Cell::new(false),
+            chrome: Cell::new(true),
+            shadow_on: Cell::new(true),
             pressed: Cell::new(false),
             lifted: Cell::new(0.0),
             fade_until: Cell::new(None),
@@ -244,22 +264,111 @@ impl Glass {
         let tint = c.CreateLinearGradientBrush()?;
         tint.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
         tint.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
-        tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(p.tint.0))?)?;
-        tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.tint.1))?)?;
+        let stops = tint.ColorStops()?;
+        let stop = |at: f32, col: Color| -> Result<()> {
+            stops.Append(&c.CreateColorGradientStopWithOffsetAndColor(at, ui_color(col))?)
+        };
+        match s.finish {
+            GlassFinish::Smooth => {
+                stop(0.0, p.tint.0)?;
+                stop(1.0, p.tint.1)?;
+            }
+            GlassFinish::Vista => {
+                let gloss = if p.dark { 0.16 } else { 0.28 };
+                let mid = if p.dark { 0.05 } else { 0.10 };
+                let deep = if p.dark { 0.20 } else { 0.05 };
+                stop(0.0, p.tint.0.mix(Color::WHITE.alpha(p.tint.0.a), gloss))?;
+                stop(0.47, p.tint.0.mix(Color::WHITE.alpha(p.tint.0.a), mid))?;
+                stop(0.50, p.tint.1)?;
+                stop(1.0, p.tint.1.mix(Color::BLACK.alpha(p.tint.1.a), deep))?;
+            }
+            GlassFinish::Seven => {
+                let top = if p.dark { 0.24 } else { 0.42 };
+                let lift = if p.dark { 0.12 } else { 0.20 };
+                stop(0.0, p.tint.0.mix(Color::WHITE.alpha(p.tint.0.a), top))?;
+                stop(0.36, p.tint.0)?;
+                stop(0.78, p.tint.1)?;
+                stop(1.0, p.tint.1.mix(Color::WHITE.alpha(p.tint.1.a), lift))?;
+            }
+            GlassFinish::Rocket => {
+                let top = if p.dark { 0.11 } else { 0.24 };
+                stop(0.0, p.tint.0.mix(Color::WHITE.alpha(p.tint.0.a), top))?;
+                stop(0.16, p.tint.0)?;
+                stop(1.0, p.tint.1)?;
+            }
+            GlassFinish::Mac => {
+                let top = if p.dark { 0.15 } else { 0.30 };
+                let bot = if p.dark { 0.08 } else { 0.16 };
+                stop(0.0, p.tint.0.mix(Color::WHITE.alpha(p.tint.0.a), top))?;
+                stop(0.50, p.tint.0)?;
+                stop(1.0, p.tint.1.mix(Color::WHITE.alpha(p.tint.1.a), bot))?;
+            }
+        }
         self.tint.SetBrush(&tint)?;
 
         let rim = c.CreateLinearGradientBrush()?;
         rim.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
         rim.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
-        rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(p.rim))?)?;
-        rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.rim.alpha(p.rim.a * 0.3)))?)?;
-        self.rim.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?.SetStrokeBrush(&rim)?;
+        let rstops = rim.ColorStops()?;
+        let rstop = |at: f32, col: Color| -> Result<()> {
+            rstops.Append(&c.CreateColorGradientStopWithOffsetAndColor(at, ui_color(col))?)
+        };
+        let stroke_w = match s.finish {
+            GlassFinish::Smooth => {
+                rstop(0.0, p.rim)?;
+                rstop(1.0, p.rim.alpha(p.rim.a * 0.3))?;
+                1.0
+            }
+            GlassFinish::Vista => {
+                rstop(0.0, p.rim)?;
+                rstop(0.5, p.rim.alpha(p.rim.a * 0.45))?;
+                rstop(1.0, p.rim.alpha(p.rim.a * 0.2))?;
+                1.2
+            }
+            GlassFinish::Seven => {
+                rstop(0.0, p.rim)?;
+                rstop(0.5, p.rim.alpha(p.rim.a * 0.45))?;
+                rstop(1.0, p.rim.alpha(p.rim.a * 0.72))?;
+                1.25
+            }
+            GlassFinish::Rocket => {
+                rstop(0.0, p.rim)?;
+                rstop(1.0, p.rim.alpha(p.rim.a * 0.55))?;
+                1.0
+            }
+            GlassFinish::Mac => {
+                rstop(0.0, p.rim)?;
+                rstop(0.5, p.rim.alpha(p.rim.a * 0.4))?;
+                rstop(1.0, p.rim.alpha(p.rim.a * 0.68))?;
+                1.35
+            }
+        };
+        let shape = self.rim.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?;
+        shape.SetStrokeThickness(stroke_w)?;
+        shape.SetStrokeBrush(&rim)?;
 
+        self.shadow_on.set(s.shadow_on);
         self.shadow.SetBrush(&s.shadow)?;
-        self.shadow.SetIsVisible(s.shadow_on)?;
+        let chrome = self.chrome.get();
+        self.backdrop.SetIsVisible(chrome)?;
+        self.tint.SetIsVisible(chrome)?;
+        self.rim.SetIsVisible(chrome)?;
+        self.shadow.SetIsVisible(chrome && s.shadow_on)?;
         let r = s.shadow_reach;
         self.shadow.StartAnimation(h!("Offset"), &expr(&HSTRING::from(format!("Vector3(g.px - g.w * g.ax - {r}, g.py - g.h * g.ay - {r} + {}, 0)", (r * 0.18).round())))?)?;
         self.shadow.StartAnimation(h!("Size"), &expr(&HSTRING::from(format!("Vector2(g.w + {}, g.h + {})", r * 2.0, r * 2.0)))?)
+    }
+
+    /// Show or hide the glass backdrop, tint, rim and shadow while keeping content visible.
+    /// Used when islands sit on top of a unified dock or full-width bar plate.
+    pub fn set_chrome(&self, on: bool) -> Result<()> {
+        if self.chrome.replace(on) == on {
+            return Ok(());
+        }
+        self.backdrop.SetIsVisible(on)?;
+        self.tint.SetIsVisible(on)?;
+        self.rim.SetIsVisible(on)?;
+        self.shadow.SetIsVisible(on && self.shadow_on.get())
     }
 
     pub fn resize_overlay(&self, w: f32, h: f32) -> Result<()> {
