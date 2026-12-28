@@ -129,7 +129,11 @@ impl Animated {
 pub enum Style {
     #[default]
     Springy,
+    Fluid,
+    Crisp,
+    Bouncy,
     Calm,
+    Instant,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -161,7 +165,6 @@ impl Motion {
         if self.reduced {
             return None;
         }
-        let zeta = if self.style == Style::Calm { 1.0 } else { zeta };
         Some(Spring::new(omega * self.k(), zeta))
     }
     fn time(&self, ms: f32) -> Duration {
@@ -173,69 +176,158 @@ impl Motion {
     }
     /// The pill growing into a panel, an island opening.
     pub fn panel(&self) -> Option<Spring> {
-        self.spring(15.0, 0.78)
+        let (w, z) = match self.style {
+            Style::Springy => (15.5, 0.76),
+            Style::Fluid => (12.5, 0.92),
+            Style::Crisp => (23.0, 0.96),
+            Style::Bouncy => (16.0, 0.62),
+            Style::Calm => (14.0, 1.0),
+            Style::Instant => (38.0, 1.0),
+        };
+        self.spring(w, z)
     }
     /// Shrinking back never overshoots: a bounce on the way out reads as a glitch.
     pub fn retreat(&self) -> Option<Spring> {
-        self.spring(19.0, 1.0)
+        let w = match self.style {
+            Style::Fluid => 15.5,
+            Style::Crisp => 26.0,
+            Style::Instant => 42.0,
+            _ => 19.0,
+        };
+        self.spring(w, 1.0)
     }
     /// Selection rings, dragged things finding their place, icon magnification.
     pub fn follow(&self) -> Option<Spring> {
-        self.spring(22.0, 0.82)
+        let (w, z) = match self.style {
+            Style::Springy => (22.0, 0.80),
+            Style::Fluid => (18.5, 0.94),
+            Style::Crisp => (30.0, 0.96),
+            Style::Bouncy => (21.0, 0.66),
+            Style::Calm => (20.0, 1.0),
+            Style::Instant => (45.0, 1.0),
+        };
+        self.spring(w, z)
     }
     pub fn content_in(&self) -> Duration {
-        self.time(150.0)
+        self.time(match self.style {
+            Style::Springy => 145.0,
+            Style::Fluid => 190.0,
+            Style::Crisp => 105.0,
+            Style::Bouncy => 150.0,
+            Style::Calm => 160.0,
+            Style::Instant => 55.0,
+        })
     }
     pub fn content_out(&self) -> Duration {
-        self.time(80.0)
+        self.time(match self.style {
+            Style::Springy => 75.0,
+            Style::Fluid => 100.0,
+            Style::Crisp => 60.0,
+            Style::Bouncy => 75.0,
+            Style::Calm => 90.0,
+            Style::Instant => 35.0,
+        })
     }
     pub fn popover(&self) -> Duration {
-        self.time(140.0)
+        self.time(match self.style {
+            Style::Springy => 135.0,
+            Style::Fluid => 170.0,
+            Style::Crisp => 95.0,
+            Style::Bouncy => 140.0,
+            Style::Calm => 150.0,
+            Style::Instant => 50.0,
+        })
     }
     /// Coming over the edge of the screen. `near` is 1 at the pointer and falls to 0 far from it:
     /// what is close swings the most, so the bar looks fullest where the pointer is.
     pub fn emerge(&self, near: f32) -> Option<Spring> {
-        self.spring(23.0 + 4.0 * near, 0.78 - 0.24 * near)
+        let (w, z) = match self.style {
+            Style::Springy => (23.0 + 4.0 * near, 0.78 - 0.22 * near),
+            Style::Fluid => (19.0 + 3.0 * near, 0.90 - 0.10 * near),
+            Style::Crisp => (28.0 + 4.0 * near, 0.94 - 0.08 * near),
+            Style::Bouncy => (22.0 + 5.0 * near, 0.68 - 0.26 * near),
+            Style::Calm => (20.0 + 2.0 * near, 1.0),
+            Style::Instant => (42.0, 1.0),
+        };
+        self.spring(w, z)
     }
     /// Going back over it.
     pub fn sink(&self) -> Option<Spring> {
-        self.spring(24.0, 1.0)
+        let w = match self.style {
+            Style::Fluid => 19.0,
+            Style::Crisp => 30.0,
+            Style::Instant => 45.0,
+            _ => 24.0,
+        };
+        self.spring(w, 1.0)
     }
     /// When the wave that starts at the pointer gets `far` away from it.
     pub fn wave(&self, far: f32) -> Duration {
-        self.time((far / 8.0).clamp(0.0, 120.0))
+        let cap = match self.style {
+            Style::Instant => 25.0,
+            Style::Crisp => 60.0,
+            Style::Fluid => 140.0,
+            _ => 120.0,
+        };
+        self.time((far / 8.0).clamp(0.0, cap))
     }
     /// Something small that was let go, or has just appeared.
     pub fn bounce(&self) -> Option<Spring> {
-        self.spring(25.0, 0.42)
+        let (w, z) = match self.style {
+            Style::Springy => (25.0, 0.44),
+            Style::Fluid => (20.0, 0.72),
+            Style::Crisp => (32.0, 0.78),
+            Style::Bouncy => (24.0, 0.34),
+            Style::Calm => (22.0, 1.0),
+            Style::Instant => (45.0, 1.0),
+        };
+        self.spring(w, z)
     }
     /// What hangs on the pointer swings back.
     pub fn swing(&self) -> Option<Spring> {
-        self.spring(13.0, 0.5)
+        let (w, z) = match self.style {
+            Style::Calm | Style::Instant => (20.0, 1.0),
+            Style::Fluid => (12.0, 0.78),
+            Style::Bouncy => (13.0, 0.38),
+            _ => (13.0, 0.5),
+        };
+        self.spring(w, z)
     }
     /// One hop of an icon, from the ground to the ground.
     pub fn hop(&self) -> Duration {
-        if self.style == Style::Calm {
-            Duration::ZERO
-        } else {
-            self.time(520.0)
+        match self.style {
+            Style::Calm | Style::Instant => Duration::ZERO,
+            Style::Crisp => self.time(240.0),
+            Style::Fluid => self.time(340.0),
+            Style::Bouncy => self.time(480.0),
+            Style::Springy => self.time(420.0),
         }
     }
     /// Light spreading from a click.
     pub fn bloom(&self) -> Duration {
-        self.time(420.0)
+        self.time(match self.style {
+            Style::Instant => 140.0,
+            Style::Crisp => 260.0,
+            Style::Fluid => 460.0,
+            _ => 420.0,
+        })
     }
     /// A picture on its way across the screen; not at all for those who like it calm.
     pub fn flight(&self) -> Duration {
-        if self.style == Style::Calm {
-            Duration::ZERO
-        } else {
-            self.time(560.0)
+        match self.style {
+            Style::Calm | Style::Instant => Duration::ZERO,
+            Style::Crisp => self.time(360.0),
+            _ => self.time(560.0),
         }
     }
     /// Hover and press feedback drawn by the app itself.
     pub fn feedback(&self) -> Option<Spring> {
-        self.spring(32.0, 1.0)
+        let w = match self.style {
+            Style::Instant => 50.0,
+            Style::Crisp => 38.0,
+            _ => 32.0,
+        };
+        self.spring(w, 1.0)
     }
 }
 

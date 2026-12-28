@@ -1189,7 +1189,14 @@ impl App {
         };
         let accent = accent.unwrap_or(self.st.accent);
         self.motion = Motion {
-            style: if cfg.look.style == MotionStyle::Calm { Style::Calm } else { Style::Springy },
+            style: match cfg.look.style {
+                MotionStyle::Springy => Style::Springy,
+                MotionStyle::Fluid => Style::Fluid,
+                MotionStyle::Crisp => Style::Crisp,
+                MotionStyle::Bouncy => Style::Bouncy,
+                MotionStyle::Calm => Style::Calm,
+                MotionStyle::Instant => Style::Instant,
+            },
             speed: match cfg.look.speed {
                 MotionSpeed::Relaxed => Speed::Relaxed,
                 MotionSpeed::Normal => Speed::Normal,
@@ -2273,114 +2280,202 @@ fn active_levels(listening: bool, playing: bool, incoming: [f32; os::audio::BAND
     (listening && playing).then_some(incoming)
 }
 
-/// Minimalist skin palette built on top of `Palette::new`, guaranteeing readable contrast
-/// in both dark and light themes while capturing each classic shell's visual material.
+/// Luxury minimalist skin palette built on top of `Palette::new`, guaranteeing readable
+/// contrast in both dark and light themes while capturing each classic shell's material DNA.
 pub fn skin_palette(dark: bool, accent: Color, tint: f32, skin: Skin) -> Palette {
+    use smooth_core::color::rgb;
     let p = Palette::new(dark, accent, tint);
     if skin == Skin::Smooth {
         return p;
     }
-    let strength = tint.clamp(0.3, 0.95);
+    let s = tint.clamp(0.3, 0.95);
     match skin {
-        // Windows Vista: smoky obsidian glass (dark) or refined pearl-slate glass (light), crisp silver-ice rim.
+        // Windows Vista: piano-black obsidian glass (dark) or frosted pearl-obsidian (light) with icy silver rim.
         Skin::Aero => {
-            let (top, bot, solid, a0, a1, rim) = if dark {
-                let s = (strength * 0.96).clamp(0.45, 0.94);
-                (
-                    Color::from_hsl(206.0, 0.24, 0.11),
-                    Color::from_hsl(210.0, 0.26, 0.055),
-                    Color::from_hsl(208.0, 0.20, 0.09),
-                    s,
-                    (s + 0.08).min(0.97),
-                    Color::from_hsl(200.0, 0.45, 0.88).alpha(0.42),
-                )
+            if dark {
+                let a0 = (s * 0.94).clamp(0.48, 0.94);
+                let a1 = (s + 0.10).clamp(0.65, 0.97);
+                Palette {
+                    tint: (rgb(0x161d26).alpha(a0), rgb(0x040507).alpha(a1)),
+                    solid: rgb(0x07090d),
+                    card: rgb(0x131a23).alpha(0.62),
+                    well: Color::BLACK.alpha(0.38),
+                    raised: rgb(0x24303e).alpha(0.72),
+                    line: rgb(0xcfe8ff).alpha(0.14),
+                    rim: rgb(0xe4f2ff).alpha(0.52),
+                    ..p
+                }
             } else {
-                let s = (0.72 + strength * 0.24).clamp(0.74, 0.95);
-                (
-                    Color::from_hsl(206.0, 0.22, 0.96),
-                    Color::from_hsl(208.0, 0.20, 0.89),
-                    Color::from_hsl(206.0, 0.18, 0.93),
-                    s,
-                    (s + 0.05).min(0.97),
-                    Color::WHITE.alpha(0.88),
-                )
-            };
-            Palette { tint: (top.alpha(a0), bot.alpha(a1)), solid, rim, ..p }
+                let a0 = (0.76 + s * 0.16).clamp(0.78, 0.92);
+                let a1 = (a0 + 0.04).min(0.95);
+                Palette {
+                    tint: (rgb(0xedf2f8).alpha(a0), rgb(0xd4dde8).alpha(a1)),
+                    solid: rgb(0xe4ebf2),
+                    card: Color::WHITE.alpha(0.72),
+                    line: rgb(0x1c2838).alpha(0.14),
+                    rim: Color::WHITE.alpha(0.94),
+                    ..p
+                }
+            }
         }
-        // Windows 7 Aero: airy translucent glacial-sky frosted glass with bright ice rim.
+        // Windows 7 Aero: airy translucent glacial-sky frosted crystal glass with double-edge ice rim.
         Skin::Seven => {
-            let (top, bot, solid, a0, a1, rim) = if dark {
-                let s = (strength * 0.78).clamp(0.34, 0.84);
-                (
-                    Color::from_hsl(202.0, 0.46, 0.17),
-                    Color::from_hsl(206.0, 0.44, 0.11),
-                    Color::from_hsl(204.0, 0.36, 0.13),
-                    s,
-                    (s + 0.08).min(0.92),
-                    Color::from_hsl(198.0, 0.75, 0.90).alpha(0.56),
-                )
+            if dark {
+                let a0 = (s * 0.78).clamp(0.36, 0.84);
+                let a1 = (a0 + 0.08).min(0.90);
+                Palette {
+                    tint: (rgb(0x183044).alpha(a0), rgb(0x0c1622).alpha(a1)),
+                    solid: rgb(0x102030),
+                    card: rgb(0x1d3448).alpha(0.45),
+                    line: rgb(0xd6efff).alpha(0.16),
+                    rim: rgb(0xd6efff).alpha(0.48),
+                    ..p
+                }
             } else {
-                let s = (0.58 + strength * 0.28).clamp(0.62, 0.90);
-                (
-                    Color::from_hsl(200.0, 0.52, 0.95),
-                    Color::from_hsl(204.0, 0.46, 0.88),
-                    Color::from_hsl(202.0, 0.40, 0.92),
-                    s,
-                    (s + 0.06).min(0.94),
-                    Color::WHITE.alpha(0.94),
-                )
-            };
-            Palette { tint: (top.alpha(a0), bot.alpha(a1)), solid, rim, ..p }
+                let a0 = (0.64 + s * 0.24).clamp(0.68, 0.88);
+                let a1 = (a0 + 0.05).min(0.92);
+                Palette {
+                    tint: (rgb(0xe8f5ff).alpha(a0), rgb(0xcbe2f4).alpha(a1)),
+                    solid: rgb(0xdcf0fc),
+                    card: Color::WHITE.alpha(0.68),
+                    line: rgb(0x12304a).alpha(0.12),
+                    rim: Color::WHITE.alpha(0.95),
+                    ..p
+                }
+            }
         }
-        // Rocketbar: sleek satin architectural graphite (dark) or brushed aluminum (light).
-        Skin::Rocket => {
-            let (top, bot, solid, a0, a1, rim) = if dark {
-                let s = (strength * 0.98).clamp(0.58, 0.96);
-                (
-                    Color::from_hsl(220.0, 0.10, 0.14),
-                    Color::from_hsl(220.0, 0.12, 0.08),
-                    Color::from_hsl(220.0, 0.10, 0.11),
-                    s,
-                    (s + 0.05).min(0.98),
-                    Color::WHITE.alpha(0.28),
-                )
+        // Windows 10 Fluent: razor-crisp architectural Acrylic with tight geometry and uniform reveal border.
+        Skin::Win10 => {
+            if dark {
+                let a0 = (s + 0.06).clamp(0.55, 0.92);
+                let a1 = (a0 + 0.02).min(0.94);
+                Palette {
+                    tint: (rgb(0x171719).alpha(a0), rgb(0x141416).alpha(a1)),
+                    solid: rgb(0x171719),
+                    card: Color::WHITE.alpha(0.055),
+                    well: Color::BLACK.alpha(0.32),
+                    raised: Color::WHITE.alpha(0.13),
+                    line: Color::WHITE.alpha(0.13),
+                    rim: Color::WHITE.alpha(0.20),
+                    ..p
+                }
             } else {
-                let s = (0.76 + strength * 0.20).clamp(0.78, 0.96);
-                (
-                    Color::from_hsl(215.0, 0.10, 0.94),
-                    Color::from_hsl(215.0, 0.12, 0.87),
-                    Color::from_hsl(215.0, 0.10, 0.91),
-                    s,
-                    (s + 0.04).min(0.98),
-                    Color::WHITE.alpha(0.84),
-                )
-            };
-            Palette { tint: (top.alpha(a0), bot.alpha(a1)), solid, rim, ..p }
+                let a0 = (0.78 + s * 0.14).clamp(0.80, 0.92);
+                let a1 = (a0 + 0.02).min(0.94);
+                Palette {
+                    tint: (rgb(0xf3f3f3).alpha(a0), rgb(0xebebed).alpha(a1)),
+                    solid: rgb(0xf0f0f2),
+                    card: Color::WHITE.alpha(0.74),
+                    line: Color::BLACK.alpha(0.12),
+                    rim: Color::BLACK.alpha(0.15),
+                    ..p
+                }
+            }
         }
-        // Latest macOS (Liquid Glass): ultra-clean neutral frosted glass with luminous specular rim.
+        // Windows 11 Mica: soft layered elevated Mica with calm directional borders.
+        Skin::Win11 => {
+            let (h, _, _) = accent.hsl();
+            if dark {
+                let a0 = (s + 0.12).clamp(0.62, 0.94);
+                let a1 = (a0 + 0.02).min(0.95);
+                Palette {
+                    tint: (Color::from_hsl(h, 0.12, 0.13).alpha(a0), Color::from_hsl(h, 0.10, 0.105).alpha(a1)),
+                    solid: Color::from_hsl(h, 0.10, 0.12),
+                    card: Color::WHITE.alpha(0.055),
+                    well: Color::BLACK.alpha(0.22),
+                    raised: Color::WHITE.alpha(0.11),
+                    line: Color::WHITE.alpha(0.095),
+                    rim: Color::WHITE.alpha(0.16),
+                    ..p
+                }
+            } else {
+                let a0 = (0.82 + s * 0.12).clamp(0.84, 0.94);
+                let a1 = (a0 + 0.02).min(0.96);
+                Palette {
+                    tint: (Color::from_hsl(h, 0.14, 0.965).alpha(a0), Color::from_hsl(h, 0.12, 0.935).alpha(a1)),
+                    solid: Color::from_hsl(h, 0.12, 0.95),
+                    card: Color::WHITE.alpha(0.76),
+                    line: Color::BLACK.alpha(0.09),
+                    rim: Color::BLACK.alpha(0.14),
+                    ..p
+                }
+            }
+        }
+        // Latest macOS (Liquid Glass): neutral translucent frosted glass with luminous dual-edge rim.
         Skin::Mac => {
-            let (top, bot, solid, a0, a1, rim) = if dark {
-                let s = (strength * 0.72).clamp(0.32, 0.78);
-                (
-                    Color::from_hsl(220.0, 0.05, 0.16),
-                    Color::from_hsl(220.0, 0.05, 0.11),
-                    Color::from_hsl(220.0, 0.04, 0.14),
-                    s,
-                    (s + 0.06).min(0.86),
-                    Color::WHITE.alpha(0.40),
-                )
+            if dark {
+                let a0 = (s * 0.74).clamp(0.36, 0.80);
+                let a1 = (a0 + 0.05).min(0.86);
+                Palette {
+                    tint: (rgb(0x202228).alpha(a0), rgb(0x14151a).alpha(a1)),
+                    solid: rgb(0x181a20),
+                    card: Color::WHITE.alpha(0.075),
+                    rim: Color::WHITE.alpha(0.44),
+                    ..p
+                }
             } else {
-                let s = (0.54 + strength * 0.28).clamp(0.58, 0.86);
-                (
-                    Color::from_hsl(220.0, 0.04, 0.98),
-                    Color::from_hsl(220.0, 0.04, 0.94),
-                    Color::from_hsl(220.0, 0.04, 0.96),
-                    s,
-                    (s + 0.05).min(0.90),
-                    Color::WHITE.alpha(0.95),
-                )
-            };
-            Palette { tint: (top.alpha(a0), bot.alpha(a1)), solid, rim, ..p }
+                let a0 = (0.60 + s * 0.24).clamp(0.64, 0.84);
+                let a1 = (a0 + 0.05).min(0.88);
+                Palette {
+                    tint: (rgb(0xfafbfd).alpha(a0), rgb(0xf0f2f6).alpha(a1)),
+                    solid: rgb(0xf5f6f9),
+                    card: Color::WHITE.alpha(0.70),
+                    rim: Color::WHITE.alpha(0.96),
+                    ..p
+                }
+            }
+        }
+        // Rocketbar: anodized graphite (dark) or brushed aluminum (light) metallic bevel.
+        Skin::Rocket => {
+            if dark {
+                let a0 = (s + 0.08).clamp(0.68, 0.95);
+                let a1 = (a0 + 0.03).min(0.97);
+                Palette {
+                    tint: (rgb(0x22252b).alpha(a0), rgb(0x111216).alpha(a1)),
+                    solid: rgb(0x16181d),
+                    card: rgb(0x272b33).alpha(0.55),
+                    rim: rgb(0xd8e0ec).alpha(0.32),
+                    ..p
+                }
+            } else {
+                let a0 = (0.82 + s * 0.14).clamp(0.84, 0.96);
+                let a1 = (a0 + 0.02).min(0.98);
+                Palette {
+                    tint: (rgb(0xf1f3f7).alpha(a0), rgb(0xd8dde6).alpha(a1)),
+                    solid: rgb(0xe6e9ef),
+                    card: Color::WHITE.alpha(0.76),
+                    rim: Color::WHITE.alpha(0.90),
+                    ..p
+                }
+            }
+        }
+        // Obsidian: pure smoked jet-black sapphire (dark) or smoked alabaster (light) with champagne-platinum rim.
+        Skin::Obsidian => {
+            if dark {
+                let a0 = (s + 0.14).clamp(0.70, 0.96);
+                let a1 = (a0 + 0.03).min(0.98);
+                Palette {
+                    tint: (rgb(0x0a0a0d).alpha(a0), rgb(0x030305).alpha(a1)),
+                    solid: rgb(0x060608),
+                    card: rgb(0x16161b).alpha(0.72),
+                    well: Color::BLACK.alpha(0.48),
+                    raised: rgb(0x24242b).alpha(0.82),
+                    line: rgb(0xe8e4dc).alpha(0.11),
+                    rim: rgb(0xe8e4dc).alpha(0.28),
+                    ..p
+                }
+            } else {
+                let a0 = (0.84 + s * 0.12).clamp(0.86, 0.95);
+                let a1 = (a0 + 0.02).min(0.97);
+                Palette {
+                    tint: (rgb(0xfbfbfa).alpha(a0), rgb(0xefeee9).alpha(a1)),
+                    solid: rgb(0xf4f3ef),
+                    card: Color::WHITE.alpha(0.78),
+                    line: rgb(0x1a1917).alpha(0.11),
+                    rim: rgb(0x1a1917).alpha(0.16),
+                    ..p
+                }
+            }
         }
         Skin::Smooth => p,
     }
@@ -2448,7 +2543,7 @@ mod tests {
     #[test]
     fn every_skin_keeps_readable_contrast_in_dark_and_light() {
         let accent = smooth_core::color::rgb(0xfb923c);
-        for skin in [Skin::Smooth, Skin::Aero, Skin::Seven, Skin::Rocket, Skin::Mac] {
+        for skin in [Skin::Smooth, Skin::Aero, Skin::Seven, Skin::Win10, Skin::Win11, Skin::Mac, Skin::Rocket, Skin::Obsidian] {
             for dark in [true, false] {
                 let p = skin_palette(dark, accent, 0.75, skin);
                 let contrast = p.text.contrast(p.solid);

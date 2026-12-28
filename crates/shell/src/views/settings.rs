@@ -36,22 +36,29 @@ fn page(p: Page) -> (char, &'static str) {
 pub fn draw(ui: &mut Ui, p: Page) {
     let c = ui.c;
     let mut a = ui.p.area();
-    let mut nav = a.cut_left(NAV).inset(12.0, 14.0);
+    let nav_bg = a.cut_left(NAV);
+    let side_tint = if c.dark { smooth_core::color::Color::BLACK.alpha(0.18) } else { smooth_core::color::Color::BLACK.alpha(0.035) };
+    ui.p.fill(nav_bg, 0.0, side_tint);
+    let mut nav = nav_bg.inset(12.0, 14.0);
     let mut top = nav.cut_top(46.0);
     top.cut_left(8.0);
     mark(ui, top.cut_left(22.0).center(20.0, 20.0));
     top.cut_left(10.0);
     ui.text(smooth_core::APP, top, 15.0, 600, c.text);
     nav.cut_top(6.0);
+    let item_rad = ui.control_radius(9.0);
     for x in Page::ALL {
-        let r = nav.cut_top(40.0).inset(0.0, 1.5);
+        let r = nav.cut_top(38.0).inset(0.0, 1.5);
         let on = x == p;
         let (gl, name) = page(x);
         if on {
-            ui.out.ring = Some((r, 12.0));
+            let fill = c.accent.alpha(if c.dark { 0.16 } else { 0.12 });
+            ui.p.fill(r, item_rad, fill);
+            ui.p.stroke(r.inset(0.5, 0.5), item_rad, 1.0, c.accent.alpha(0.38));
+            ui.p.fill(rect(r.x + 4.0, r.cy() - 8.0, 3.0, 16.0), 1.5, c.accent);
         }
-        ui.spot(r, name, 12.0, Act::Open(What::Settings(x))).role = Role::Radio(on);
-        let mut q = r.inset(11.0, 0.0);
+        ui.spot(r, name, item_rad, Act::Open(What::Settings(x))).role = Role::Radio(on);
+        let mut q = r.inset(12.0, 0.0);
         ui.p.icon(gl, q.cut_left(18.0), 15.0, if on { c.accent } else { c.dim });
         q.cut_left(11.0);
         ui.text(name, q, 13.0, if on { 600 } else { 400 }, c.text);
@@ -59,7 +66,7 @@ pub fn draw(ui: &mut Ui, p: Page) {
             ui.p.circle(r.right() - 14.0, r.cy(), 3.5, c.accent);
         }
     }
-    ui.p.fill(rect(a.x, a.y + 16.0, 1.0, a.h - 32.0), 0.0, c.line);
+    ui.p.fill(rect(a.x, a.y, 1.0, a.h), 0.0, c.line);
     let mut a = a.inset(26.0, 16.0);
     let mut head = a.cut_top(42.0);
     ui.icon_button(head.cut_right(34.0).center(32.0, 32.0), g::CLOSE, tr("Close"), Act::Close);
@@ -71,7 +78,7 @@ pub fn draw(ui: &mut Ui, p: Page) {
         rows(&mut l, p);
         1e5 - l.a.h
     };
-    ui.out.body = Some((a, h + 12.0));
+    ui.out.body = Some((a, h + 24.0));
 }
 
 pub fn body(ui: &mut Ui, p: Page) {
@@ -100,19 +107,22 @@ impl List<'_, '_, '_> {
         self.card(title, sub, ctl).map(|r| r.inset(ROW_PAD, 0.0))
     }
     fn card(&mut self, title: &str, sub: &str, ctl: f32) -> Option<Rect> {
-        let r = self.a.cut_top(if sub.is_empty() { 50.0 } else { 62.0 }).inset(0.0, 3.0);
+        let text_w = (self.a.w - 2.0 * ROW_PAD - ctl - 14.0).max(80.0);
+        let sub_h = if sub.is_empty() { 0.0 } else { self.ui.p.shared().measure(sub, 12.0, 400, Some(text_w)).1.ceil() };
+        let h = if sub.is_empty() { 50.0 } else { (44.0 + sub_h).max(62.0) };
+        let r = self.a.cut_top(h).inset(0.0, 3.0);
         if self.dry {
             return None;
         }
         let c = self.ui.c;
-        self.ui.p.fill(r, ROW_RADIUS, c.card);
+        self.ui.card(r);
         let q = r.inset(ROW_PAD, 0.0);
-        let w = q.w - ctl - 14.0;
+        let w = (q.w - ctl - 14.0).max(80.0);
         if sub.is_empty() {
             self.ui.text(title, rect(q.x, q.y, w, q.h), 13.5, 400, c.text);
         } else {
-            self.ui.text(title, rect(q.x, q.y + 9.0, w, 20.0), 13.5, 400, c.text);
-            self.ui.text(sub, rect(q.x, q.y + 29.0, w, 18.0), 12.0, 400, c.faint);
+            self.ui.text(title, rect(q.x, q.y + 9.0, w, 20.0), 13.5, 500, c.text);
+            self.ui.para(sub, rect(q.x, q.y + 30.0, w, sub_h + 2.0), 12.0, c.faint);
         }
         Some(r)
     }
@@ -120,8 +130,9 @@ impl List<'_, '_, '_> {
         self.switch(title, sub, on, Act::Set(Rc::new(f)));
     }
     fn switch(&mut self, title: &str, sub: &str, on: bool, act: Act) {
+        let rad = self.ui.control_radius(ROW_RADIUS);
         if let Some(r) = self.card(title, sub, 44.0) {
-            self.ui.toggle(r, ROW_PAD, ROW_RADIUS, on, title, act);
+            self.ui.toggle(r, ROW_PAD, rad, on, title, act);
         }
     }
     fn pick(&mut self, title: &str, sub: &str, items: &[Pick]) {
@@ -129,9 +140,9 @@ impl List<'_, '_, '_> {
     }
     fn choose(&mut self, title: &str, sub: &str, items: &[(String, bool, Act)]) {
         let w = items.iter().map(|i| self.ui.p.measure(&i.0, 12.5, 600)).fold(0.0, f32::max) + 26.0;
-        let w = (w * items.len() as f32).min((self.a.w - 2.0 * ROW_PAD) * 0.62);
+        let w = (w * items.len() as f32).min((self.a.w - 2.0 * ROW_PAD) * 0.56);
         let Some(q) = self.row(title, sub, w) else { return };
-        let r = rect(q.right() - w, q.cy() - 17.0, w, 34.0);
+        let r = rect(q.right() - w, q.cy() - 16.0, w, 32.0);
         let from = self.ui.out.spots.len();
         self.ui.segments(r, items);
         // Whoever cannot see the row hears which one it is.
@@ -222,21 +233,15 @@ fn rows(l: &mut List, p: Page) {
                 tr("Live blurs what is behind; wallpaper costs less"),
                 picks!(cfg.look.glass, look.glass; tr("Live") => Glass::Live, tr("Wallpaper") => Glass::Wallpaper, tr("Solid") => Glass::Solid),
             );
-            if let Some(q) = l.row(tr("Tint"), tr("How strongly the glass is coloured"), 230.0) {
-                let r = rect(q.right() - 220.0, q.cy() - 15.0, 220.0, 30.0);
-                l.ui.slider(r, (cfg.look.tint - 0.3) / 0.65, None, tr("Tint"), Slide::Tint);
+            if let Some(q) = l.row(tr("Tint"), tr("How strongly the glass is coloured"), 228.0) {
+                let slider = rect(q.right() - 224.0, q.cy() - 12.0, 168.0, 24.0);
+                l.ui.slider(slider, (cfg.look.tint - 0.3) / 0.65, None, tr("Tint"), Slide::Tint);
+                let pct = smooth_core::i18n::percent((cfg.look.tint * 100.0).round() as u32);
+                let color = l.ui.c.dim;
+                l.ui.right(&pct, rect(q.right() - 48.0, q.y, 48.0, q.h), 12.5, 500, color);
             }
             l.toggle(tr("Shadow"), tr("Soft shadow under the bar and panels"), cfg.look.shadow, |c| c.look.shadow ^= true);
-            l.pick(
-                tr("Style"),
-                tr("Minimal stylisation inspired by classic shells"),
-                picks!(cfg.look.skin, look.skin;
-                    tr("Smooth") => Skin::Smooth,
-                    tr("Vista") => Skin::Aero,
-                    tr("Win 7 Aero") => Skin::Seven,
-                    tr("Rocketbar") => Skin::Rocket,
-                    "macOS" => Skin::Mac),
-            );
+            skin_gallery(l);
             l.pick(
                 tr("Bar shape"),
                 tr("Separate glass islands, a unified dock, or a full-width bar"),
@@ -248,7 +253,7 @@ fn rows(l: &mut List, p: Page) {
             accent(l);
             l.field(tr("Typeface"), tr("Name of an installed font; empty for the system one"), Field::Font, "Segoe UI");
             l.section(tr("Motion"));
-            l.pick(tr("Character"), "", picks!(cfg.look.style, look.style; tr("Springy") => MotionStyle::Springy, tr("Calm") => MotionStyle::Calm));
+            motion_gallery(l);
             l.pick(tr("Speed"), "", picks!(cfg.look.speed, look.speed; tr("Relaxed") => MotionSpeed::Relaxed, tr("Normal") => MotionSpeed::Normal, tr("Snappy") => MotionSpeed::Snappy));
             l.toggle(tr("Scroll long titles"), "", cfg.look.marquee, |c| c.look.marquee ^= true);
             l.toggle(tr("Colour from the album cover"), "", cfg.look.album_colour, |c| c.look.album_colour ^= true);
@@ -266,13 +271,13 @@ fn rows(l: &mut List, p: Page) {
             );
             l.toggle(tr("Start in the middle"), tr("Centre the app icons and open Start in the middle of the screen"), cfg.bar.start_centered, |c| c.bar.start_centered ^= true);
             if cfg.bar.mode != BarMode::Full {
-                if let Some(q) = l.row(tr("Edge offset"), tr("Move the island groups closer to or higher from the screen edge"), 250.0) {
+                if let Some(q) = l.row(tr("Edge offset"), tr("Move the island groups closer to or higher from the screen edge"), 228.0) {
                     let offset = cfg.bar.edge_offset;
-                    let slider = rect(q.right() - 198.0, q.cy() - 14.0, 132.0, 28.0);
+                    let slider = rect(q.right() - 224.0, q.cy() - 12.0, 168.0, 24.0);
                     let range = Bar::EDGE_OFFSET_MAX - Bar::EDGE_OFFSET_MIN;
                     l.ui.slider(slider, (offset - Bar::EDGE_OFFSET_MIN) / range, None, tr("Edge offset"), Slide::EdgeOffset);
-                    let color = l.ui.c.text;
-                    l.ui.right(&format!("{} px", offset as u32), rect(q.right() - 58.0, q.y, 58.0, q.h), 12.5, 400, color);
+                    let color = l.ui.c.dim;
+                    l.ui.right(&format!("{} px", offset as u32), rect(q.right() - 48.0, q.y, 48.0, q.h), 12.5, 500, color);
                 }
             }
             l.toggle(tr("On every screen"), "", cfg.bar.all_screens, |c| c.bar.all_screens ^= true);
@@ -354,13 +359,13 @@ fn rows(l: &mut List, p: Page) {
             }
             l.section(tr("Apps"));
             l.toggle(tr("Middle-click to close an app"), tr("Closes all its windows instead of opening a new one"), cfg.bar.middle_click_closes, |c| c.bar.middle_click_closes ^= true);
-            if let Some(q) = l.row(tr("App icon size"), "", 250.0) {
+            if let Some(q) = l.row(tr("App icon size"), "", 228.0) {
                 let size = cfg.bar.icon_size;
-                let slider = rect(q.right() - 198.0, q.cy() - 14.0, 132.0, 28.0);
+                let slider = rect(q.right() - 224.0, q.cy() - 12.0, 168.0, 24.0);
                 let range = Bar::ICON_SIZE_MAX - Bar::ICON_SIZE_MIN;
                 l.ui.slider(slider, (size - Bar::ICON_SIZE_MIN) / range, None, tr("App icon size"), Slide::IconSize);
-                let color = l.ui.c.text;
-                l.ui.right(&format!("{} px", size as u32), rect(q.right() - 58.0, q.y, 58.0, q.h), 12.5, 400, color);
+                let color = l.ui.c.dim;
+                l.ui.right(&format!("{} px", size as u32), rect(q.right() - 48.0, q.y, 48.0, q.h), 12.5, 500, color);
             }
             l.toggle(tr("Magnify icons"), "", cfg.bar.magnify, |c| c.bar.magnify ^= true);
             l.toggle(tr("Show names while pointing"), "", cfg.bar.labels, |c| c.bar.labels ^= true);
@@ -572,16 +577,135 @@ fn rows(l: &mut List, p: Page) {
 /// Limits from anywhere, in the format of `usage::own`.
 const EXAMPLE: &str = r#"{"name": "Budget", "windows": [{"label": "Tokens", "used": 40, "of": 200, "resets_at": "2027-02-01", "minutes": 43200}]}"#;
 
+fn skin_gallery(l: &mut List) {
+    let st = l.ui.st;
+    let cur = st.cfg.look.skin;
+    let card_h = 216.0;
+    let outer = l.a.cut_top(card_h).inset(0.0, 3.0);
+    if l.dry {
+        return;
+    }
+    let c = l.ui.c;
+    l.ui.card(outer);
+    let mut inner = outer.inset(ROW_PAD, 12.0);
+    l.ui.text(tr("Style"), inner.cut_top(20.0), 13.5, 500, c.text);
+    l.ui.text(tr("Minimal stylisation inspired by classic shells"), inner.cut_top(18.0), 12.0, 400, c.faint);
+    inner.cut_top(10.0);
+
+    let skins: [(Skin, &str); 8] = [
+        (Skin::Smooth, tr("Smooth")),
+        (Skin::Aero, tr("Vista")),
+        (Skin::Seven, tr("Win 7 Aero")),
+        (Skin::Win10, tr("Win 10")),
+        (Skin::Win11, tr("Win 11")),
+        (Skin::Mac, "macOS"),
+        (Skin::Rocket, tr("Rocketbar")),
+        (Skin::Obsidian, tr("Obsidian")),
+    ];
+    let tile_rad = l.ui.control_radius(9.0);
+    for row_skins in skins.chunks(4) {
+        let row = inner.cut_top(66.0);
+        for ((skin, label), cell) in row_skins.iter().zip(row.columns(4, 8.0)) {
+            let on = *skin == cur;
+            let pal = crate::app::skin_palette(c.dark, c.accent, st.cfg.look.tint, *skin);
+            // Tile frame
+            l.ui.p.fill(cell, tile_rad, if on { c.accent.alpha(if c.dark { 0.14 } else { 0.10 }) } else { c.well });
+            // Miniature glass preview window inside the top portion of the tile
+            let preview = rect(cell.x + 6.0, cell.y + 6.0, cell.w - 12.0, 36.0);
+            let pr = (tile_rad - 3.0).max(2.0);
+            // Subtle wallpaper backdrop behind miniature glass
+            let wp_a = if c.dark { smooth_core::color::rgb(0x1f3554) } else { smooth_core::color::rgb(0x9ab8df) };
+            let wp_b = if c.dark { smooth_core::color::rgb(0x4a2a54) } else { smooth_core::color::rgb(0xdcb4c8) };
+            l.ui.p.fill_gradient(preview, pr, &[(0.0, wp_a), (1.0, wp_b)], true);
+            // Miniature glass bar/panel showing the skin's authentic material & corner radius
+            let bar = preview.inset(5.0, 7.0);
+            let br = super::radius_for(&What::Island(Island::Apps), bar.h, *skin).min(bar.h / 2.0);
+            match skin {
+                Skin::Aero if c.dark => {
+                    l.ui.p.fill_gradient(bar, br, &[(0.0, smooth_core::color::rgb(0x2d3846).alpha(0.95)), (0.48, smooth_core::color::rgb(0x0c1118).alpha(0.96)), (0.50, smooth_core::color::rgb(0x030406).alpha(0.98)), (1.0, smooth_core::color::rgb(0x141d28).alpha(0.96))], false);
+                }
+                Skin::Seven => {
+                    l.ui.p.fill_gradient(bar, br, &[(0.0, pal.tint.0.mix(smooth_core::color::Color::WHITE, 0.30)), (0.45, pal.tint.0), (1.0, pal.tint.1.mix(smooth_core::color::Color::WHITE, 0.18))], false);
+                }
+                _ => {
+                    l.ui.p.fill_gradient(bar, br, &[(0.0, pal.tint.0), (1.0, pal.tint.1)], false);
+                }
+            }
+            l.ui.p.stroke(bar.inset(0.5, 0.5), br, 1.0, pal.rim);
+            // Three miniature icon dots inside the preview bar
+            for k in -1..=1 {
+                let dot_c = if k == 0 { c.accent } else { pal.text.alpha(0.55) };
+                l.ui.p.circle(bar.cx() + k as f32 * 10.0, bar.cy(), 2.6, dot_c);
+            }
+            // Tile label
+            let label_r = rect(cell.x + 4.0, preview.bottom() + 2.0, cell.w - 8.0, cell.bottom() - preview.bottom() - 4.0);
+            l.ui.center(label, label_r, 11.5, if on { 600 } else { 400 }, if on { c.text } else { c.dim });
+            // Selection ring + dot
+            if on {
+                l.ui.p.stroke(cell.inset(0.75, 0.75), tile_rad, 1.6, c.accent);
+                l.ui.p.circle(cell.right() - 10.0, cell.y + 10.0, 3.2, c.accent);
+            } else {
+                l.ui.p.stroke(cell.inset(0.5, 0.5), tile_rad, 1.0, c.border());
+            }
+            let target = *skin;
+            l.ui.spot(cell, label, tile_rad, Act::Set(Rc::new(move |cfg| cfg.look.skin = target))).role = Role::Radio(on);
+        }
+        inner.cut_top(8.0);
+    }
+}
+
+fn motion_gallery(l: &mut List) {
+    let st = l.ui.st;
+    let cur = st.cfg.look.style;
+    let card_h = 152.0;
+    let outer = l.a.cut_top(card_h).inset(0.0, 3.0);
+    if l.dry {
+        return;
+    }
+    let c = l.ui.c;
+    l.ui.card(outer);
+    let mut inner = outer.inset(ROW_PAD, 12.0);
+    l.ui.text(tr("Character"), inner.cut_top(20.0), 13.5, 500, c.text);
+    inner.cut_top(8.0);
+    let presets: [(MotionStyle, &str, &str); 6] = [
+        (MotionStyle::Springy, tr("Springy"), tr("Soft organic bounce")),
+        (MotionStyle::Fluid, tr("Fluid"), tr("Silky glass glide")),
+        (MotionStyle::Crisp, tr("Crisp"), tr("Fast Fluent snap")),
+        (MotionStyle::Bouncy, tr("Bouncy"), tr("Playful elastic dock")),
+        (MotionStyle::Calm, tr("Calm"), tr("No overshoot")),
+        (MotionStyle::Instant, tr("Instant"), tr("Ultra-fast response")),
+    ];
+    let rad = l.ui.control_radius(9.0);
+    for row_p in presets.chunks(3) {
+        let row = inner.cut_top(46.0);
+        for ((style, name, desc), cell) in row_p.iter().zip(row.columns(3, 8.0)) {
+            let on = *style == cur;
+            l.ui.p.fill(cell, rad, if on { c.raised } else { c.well });
+            if on {
+                l.ui.p.stroke(cell.inset(0.75, 0.75), rad, 1.5, c.accent);
+            } else {
+                l.ui.p.stroke(cell.inset(0.5, 0.5), rad, 1.0, c.border());
+            }
+            let q = cell.inset(10.0, 6.0);
+            l.ui.text(name, rect(q.x, q.y, q.w, 17.0), 12.5, if on { 600 } else { 500 }, if on { c.text } else { c.dim });
+            l.ui.text(desc, rect(q.x, q.y + 17.0, q.w, 15.0), 10.8, 400, c.faint);
+            let target = *style;
+            l.ui.spot(cell, name, rad, Act::Set(Rc::new(move |cfg| cfg.look.style = target))).role = Role::Radio(on);
+        }
+        inner.cut_top(8.0);
+    }
+}
+
 fn accent(l: &mut List) {
     let st = l.ui.st;
     let cur = st.cfg.look.accent.clone();
-    let Some(q) = l.row(tr("Accent"), tr("Automatic follows the wallpaper"), 321.0) else { return };
+    let Some(q) = l.row(tr("Accent"), tr("Automatic follows the wallpaper"), 334.0) else { return };
     let c = l.ui.c;
     let choices = ["", "windows", "#7aa2f7", "#a78bfa", "#f472b6", "#fb7185", "#fb923c", "#facc15", "#4ade80", "#2dd4bf"];
     let mut x = q.right();
     for hex in choices.iter().rev() {
         let r = rect(x - 28.0, q.cy() - 13.0, 26.0, 26.0);
-        x -= 31.0;
+        x -= 33.0;
         let letter = match *hex {
             "" => "A",
             "windows" => "W",
@@ -594,7 +718,7 @@ fn accent(l: &mut List) {
             l.ui.center(letter, r, 11.0, 600, smooth_core::color::rgb(0x101014));
         }
         if *hex == cur {
-            l.ui.p.ring(r.cx(), r.cy(), 12.6, 1.8, 1.0, c.text, c.text);
+            l.ui.p.ring(r.cx(), r.cy(), 12.8, 1.8, 1.0, c.text, c.text);
         }
         let v = hex.to_string();
         let name = match *hex {

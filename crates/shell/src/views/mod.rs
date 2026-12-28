@@ -192,24 +192,36 @@ pub fn radius_for(w: &What, h: f32, skin: smooth_core::config::Skin) -> f32 {
     use smooth_core::config::Skin;
     match skin {
         Skin::Smooth => match w {
-            What::Island(_) => (h / 2.0).min(24.0),
-            What::Menu(_) => 18.0,
-            What::Carried(_) => 15.0,
-            What::Tip(_) => 11.0,
-            What::Widget(_) | What::Weather | What::Windows(_) => 24.0,
-            _ => 28.0,
+            What::Island(_) => (h / 2.0).min(22.0),
+            What::Menu(_) => 14.0,
+            What::Carried(_) => 14.0,
+            What::Tip(_) => 10.0,
+            What::Widget(_) | What::Weather | What::Windows(_) => 20.0,
+            _ => 22.0,
         },
         Skin::Aero => match w {
             What::Island(_) => 8.0,
             What::Menu(_) | What::Tip(_) => 8.0,
-            What::Carried(_) => 10.0,
-            _ => 12.0,
+            What::Carried(_) => 9.0,
+            _ => 11.0,
         },
         Skin::Seven => match w {
-            What::Island(_) => 10.0,
+            What::Island(_) => 9.0,
             What::Menu(_) | What::Tip(_) => 9.0,
-            What::Carried(_) => 11.0,
-            _ => 14.0,
+            What::Carried(_) => 10.0,
+            _ => 13.0,
+        },
+        Skin::Win10 => match w {
+            What::Island(_) => 3.0,
+            What::Menu(_) | What::Tip(_) => 2.0,
+            What::Carried(_) => 3.0,
+            _ => 4.0,
+        },
+        Skin::Win11 => match w {
+            What::Island(_) => 8.0,
+            What::Menu(_) | What::Tip(_) => 8.0,
+            What::Carried(_) => 8.0,
+            _ => 10.0,
         },
         Skin::Rocket => match w {
             What::Island(_) => 6.0,
@@ -218,11 +230,17 @@ pub fn radius_for(w: &What, h: f32, skin: smooth_core::config::Skin) -> f32 {
             _ => 10.0,
         },
         Skin::Mac => match w {
-            What::Island(_) => (h * 0.36).clamp(12.0, 18.0),
+            What::Island(_) => (h * 0.36).clamp(12.0, 17.0),
             What::Menu(_) => 14.0,
             What::Carried(_) => 14.0,
             What::Tip(_) => 10.0,
             _ => 22.0,
+        },
+        Skin::Obsidian => match w {
+            What::Island(_) => 12.0,
+            What::Menu(_) | What::Tip(_) => 10.0,
+            What::Carried(_) => 12.0,
+            _ => 16.0,
         },
     }
 }
@@ -230,11 +248,14 @@ pub fn radius_for(w: &What, h: f32, skin: smooth_core::config::Skin) -> f32 {
 pub fn dock_radius(h: f32, skin: smooth_core::config::Skin) -> f32 {
     use smooth_core::config::Skin;
     match skin {
-        Skin::Smooth => (h / 2.0).min(26.0),
-        Skin::Aero => 10.0,
-        Skin::Seven => 12.0,
-        Skin::Rocket => 8.0,
+        Skin::Smooth => (h / 2.0).min(24.0),
+        Skin::Aero => 9.0,
+        Skin::Seven => 10.0,
+        Skin::Win10 => 3.0,
+        Skin::Win11 => 8.0,
+        Skin::Rocket => 7.0,
         Skin::Mac => 18.0,
+        Skin::Obsidian => 12.0,
     }
 }
 

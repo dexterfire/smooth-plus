@@ -146,7 +146,9 @@ fn media(ui: &mut Ui, r: Rect) {
     let Some(t) = &st.track else { return };
     let tint = music_color(st);
     let open = player_target(st, &t.app);
-    ui.p.fill_gradient(r, 18.0, &[(0.0, tint.alpha(0.26)), (1.0, tint.alpha(0.07))], true);
+    let mrad = ui.control_radius(14.0);
+    ui.p.fill_gradient(r, mrad, &[(0.0, tint.alpha(0.26)), (1.0, tint.alpha(0.08))], true);
+    ui.p.stroke(r.inset(0.5, 0.5), mrad, 1.0, tint.alpha(0.32).mix(c.border(), 0.5));
     let mut a = r.inset(12.0, 12.0);
     let cover = a.cut_left(92.0);
     match &st.cover {
@@ -240,18 +242,22 @@ fn timer(ui: &mut Ui, r: Rect) {
         ui.text(if t.focus { tr("Focus: alerts are quiet") } else { tr("Timer") }, a, 12.5, 400, c.dim);
         return;
     }
-    let focus = a.cut_right(118.0);
     let m = st.cfg.home.focus_minutes;
-    ui.button(focus, Some(g::FOCUS), &format!("{} {m}", tr("Focus")), Kind::Primary, Act::Focus);
-    a.cut_right(8.0);
+    let flbl = format!("{} {m}", tr("Focus"));
+    let fw = (ui.p.measure(&flbl, 13.0, 600).ceil() + 38.0).max(96.0);
+    let focus = a.cut_right(fw);
+    ui.button(focus, Some(g::FOCUS), &flbl, Kind::Primary, Act::Focus);
+    a.cut_right(6.0);
     for n in [15, 5] {
-        ui.button(a.cut_right(if n > 9 { 62.0 } else { 55.0 }), None, &format!("{n} {}", tr("min")), Kind::Normal, Act::Timer(n * 60)).label = format!("{} {n} {}", tr("Timer"), tr("min"));
-        a.cut_right(6.0);
+        let lbl = format!("{n} {}", tr("min"));
+        let bw = (ui.p.measure(&lbl, 13.0, 600).ceil() + 18.0).max(48.0);
+        ui.button(a.cut_right(bw), None, &lbl, Kind::Normal, Act::Timer(n * 60)).label = format!("{} {n} {}", tr("Timer"), tr("min"));
+        a.cut_right(5.0);
     }
     ui.spot(a, tr("Set a timer"), 10.0, Act::Field(Field::Timer)).role = Role::Field;
-    ui.p.icon(g::TIMER, a.cut_left(20.0), 15.0, c.dim);
-    a.cut_left(6.0);
-    ui.edit(a, Field::Timer, tr("Timer: 1h 30…"), 13.0);
+    ui.p.icon(g::TIMER, a.cut_left(18.0), 14.0, c.dim);
+    a.cut_left(5.0);
+    ui.edit(a, Field::Timer, tr("Timer: 1h 30…"), 12.0);
 }
 
 fn rows(st: &State, t: Tab) -> usize {
@@ -391,10 +397,11 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
             } else {
                 c.text
             };
-            ui.center(&d.d.to_string(), rect(q.x, q.y - 1.0, q.w, q.h - 4.0), 13.5, 600, col);
+            ui.center(&d.d.to_string(), rect(q.x, q.y - 2.0, q.w, q.h - 6.0), 13.5, 600, col);
             for k in 0..st.agenda(d).len().min(3) {
                 let n = st.agenda(d).len().min(3) as f32;
-                ui.p.circle(q.cx() + (k as f32 - (n - 1.0) / 2.0) * 5.0, q.bottom() - 6.5, 1.7, if on { c.on_accent } else { c.accent });
+                let dot_c = if on { smooth_core::color::Color::WHITE.alpha(0.92) } else { c.accent };
+                ui.p.circle(q.cx() + (k as f32 - (n - 1.0) / 2.0) * 6.0, q.bottom() - 5.5, 1.6, dot_c);
             }
             ui.spot(q, &long_date(d), 12.0, Act::Day(d)).role = Role::Radio(on);
         }
@@ -406,7 +413,9 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
     }
     for (i, (start, end, title, place, own)) in list.iter().take(4).enumerate() {
         let mut r = a.cut_top(40.0).inset(0.0, 2.0);
-        ui.p.fill(r, 11.0, c.card);
+        let erad = ui.control_radius(10.0);
+        ui.p.fill(r, erad, c.card);
+        ui.p.stroke(r.inset(0.5, 0.5), erad, 1.0, c.border());
         let all_day = end - start >= 86400 || minutes(*start) == 0 && (own.is_some() || end > start && minutes(*end) == 0);
         let past = if all_day { st.day < today } else { *end.max(start) < st.now };
         ui.p.fill(rect(r.x + 7.0, r.y + 8.0, 3.0, r.h - 16.0), 1.5, if past { c.faint } else { c.accent });

@@ -49,29 +49,40 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
 
 pub fn draw(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
-    let mut a = ui.p.area().inset(PAD, PAD);
-    let top = a.cut_top(48.0);
-    ui.field(top, Field::Search, tr("Search apps, files and the web"), Some(g::SEARCH), 15.0);
-    a.cut_top(12.0);
+    let area = ui.p.area();
     if searching(st) {
+        let mut a = area.inset(PAD, PAD);
+        let top = a.cut_top(44.0);
+        ui.field(top, Field::Search, tr("Search apps, files and the web"), Some(g::SEARCH), 14.5);
+        a.cut_top(12.0);
         return results(ui, a);
     }
-    let mut foot = a.cut_bottom(40.0);
-    a.cut_bottom(10.0);
+    let foot_h = 54.0;
+    let foot_strip = rect(area.x, area.bottom() - foot_h, area.w, foot_h);
+    let foot_bg = if c.dark { smooth_core::color::Color::BLACK.alpha(0.20) } else { smooth_core::color::Color::BLACK.alpha(0.04) };
+    ui.p.fill(foot_strip, 0.0, foot_bg);
+    ui.p.fill(rect(foot_strip.x, foot_strip.y, foot_strip.w, 1.0), 0.0, c.line);
+
+    let mut a = rect(area.x + PAD, area.y + PAD, area.w - 2.0 * PAD, area.h - foot_h - PAD - 8.0);
+    let top = a.cut_top(44.0);
+    ui.field(top, Field::Search, tr("Search apps, files and the web"), Some(g::SEARCH), 14.5);
+    a.cut_top(12.0);
     let list = 30.0
         + pinned(st).len().div_ceil(COLS).max(1) as f32 * TILE
-        + if recent(st) > 0 { 34.0 + recent(st).div_ceil(2) as f32 * 48.0 } else { 0.0 }
-        + if listed(st).is_empty() { 0.0 } else { 34.0 + listed(st).len().div_ceil(COLS) as f32 * TILE };
+        + if recent(st) > 0 { 44.0 + recent(st).div_ceil(2) as f32 * 48.0 } else { 0.0 }
+        + if listed(st).is_empty() { 0.0 } else { 44.0 + listed(st).len().div_ceil(COLS) as f32 * TILE };
     ui.out.body = Some((a, list));
 
+    let mut foot = foot_strip.inset(PAD, 7.0);
     let me = foot.cut_left(260.0);
     let pic = rect(me.x, me.cy() - 15.0, 30.0, 30.0);
     ui.p.fill(pic, 15.0, c.accent);
+    ui.p.stroke(pic.inset(0.5, 0.5), 15.0, 1.0, smooth_core::color::Color::WHITE.alpha(0.22));
     let name = if st.user.is_empty() { &st.cfg.general.name } else { &st.user };
     let initial: String = name.chars().next().unwrap_or('S').to_uppercase().collect();
     ui.center(&initial, pic, 13.5, 600, c.on_accent);
     ui.text(name, rect(pic.right() + 10.0, me.y, me.w - 40.0, me.h), 13.0, 600, c.text);
-    ui.spot(me.inset(-4.0, 1.0), tr("Account settings"), 16.0, Act::Url("ms-settings:yourinfo".into()));
+    ui.spot(me.inset(-4.0, 1.0), tr("Account settings"), 12.0, Act::Url("ms-settings:yourinfo".into()));
     for (gl, l, act) in [
         // Behind a menu, so that no single click turns the computer off.
         (g::POWER, tr("Power"), Act::Open(What::Menu(Menu::Power))),
@@ -79,7 +90,7 @@ pub fn draw(ui: &mut Ui) {
         (g::SETTINGS, tr("Windows settings"), Act::Url("ms-settings:".into())),
     ] {
         let b = foot.cut_right(40.0);
-        ui.icon_button(b.center(36.0, 36.0), gl, l, act).tip = Some(l.into());
+        ui.icon_button(b.center(34.0, 34.0), gl, l, act).tip = Some(l.into());
     }
 }
 fn recent(st: &State) -> usize {
@@ -113,11 +124,13 @@ pub fn body(ui: &mut Ui) {
         }
     }
     if recent(st) > 0 {
-        ui.text(tr("Recent"), a.cut_top(34.0).inset(6.0, 0.0), 13.0, 600, c.dim);
+        let sep = a.cut_top(10.0);
+        ui.p.fill(rect(sep.x + 6.0, sep.cy(), sep.w - 12.0, 1.0), 0.0, c.line);
+        ui.text(tr("Recent"), a.cut_top(34.0).inset(6.0, 0.0), 12.5, 600, c.dim);
         for row in st.recent[..recent(st)].chunks(2) {
             for ((name, path), mut r) in row.iter().zip(a.cut_top(48.0).columns(2, 6.0)) {
                 r = r.inset(2.0, 2.0);
-                ui.spot(r, name, 12.0, Act::Url(path.clone())).alt = Act::Open(What::Menu(Menu::File(path.clone())));
+                ui.spot(r, name, 10.0, Act::Url(path.clone())).alt = Act::Open(What::Menu(Menu::File(path.clone())));
                 r.cut_left(8.0);
                 ui.picture(&IconRef::File(path.clone()), r.cut_left(28.0).center(26.0, 26.0));
                 r.cut_left(10.0);
@@ -127,7 +140,9 @@ pub fn body(ui: &mut Ui) {
     }
     // The list takes a moment after the start.
     if !listed(st).is_empty() {
-        ui.text(tr("All apps"), a.cut_top(34.0).inset(6.0, 0.0), 13.0, 600, c.dim);
+        let sep = a.cut_top(10.0);
+        ui.p.fill(rect(sep.x + 6.0, sep.cy(), sep.w - 12.0, 1.0), 0.0, c.line);
+        ui.text(tr("All apps"), a.cut_top(34.0).inset(6.0, 0.0), 12.5, 600, c.dim);
     }
     for row in listed(st).chunks(COLS) {
         for (app, r) in row.iter().zip(a.cut_top(TILE).columns(COLS, 0.0)) {

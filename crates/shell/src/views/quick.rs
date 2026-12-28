@@ -106,8 +106,10 @@ fn head(ui: &mut Ui, a: &mut Rect, title: &str, switch: Option<(bool, Act)>) {
 #[allow(clippy::too_many_arguments)]
 fn wide(ui: &mut Ui, r: Rect, glyph: char, title: &str, sub: &str, on: bool, act: Act, more: Option<Act>) {
     let c = ui.c;
-    ui.p.fill(r, 17.0, if on { c.accent.alpha(0.24) } else { c.card });
-    let s = ui.spot(r, &format!("{title}: {sub}"), 17.0, act);
+    let rad = ui.control_radius(14.0);
+    ui.p.fill(r, rad, if on { c.accent.alpha(if c.dark { 0.22 } else { 0.16 }) } else { c.card });
+    ui.p.stroke(r.inset(0.5, 0.5), rad, 1.0, if on { c.accent.alpha(0.42) } else { c.border() });
+    let s = ui.spot(r, &format!("{title}: {sub}"), rad, act);
     s.role = Role::Toggle(on);
     let mut a = r.inset(11.0, 0.0);
     let i = a.cut_left(36.0).center(36.0, 36.0);
@@ -117,7 +119,7 @@ fn wide(ui: &mut Ui, r: Rect, glyph: char, title: &str, sub: &str, on: bool, act
     if let Some(m) = more {
         let b = a.cut_right(22.0);
         ui.p.icon(g::RIGHT, b, 11.0, c.dim);
-        ui.spot(rect(b.x - 6.0, r.y, r.right() - b.x + 6.0, r.h), &format!("{title}: {}", tr("more")), 17.0, m);
+        ui.spot(rect(b.x - 6.0, r.y, r.right() - b.x + 6.0, r.h), &format!("{title}: {}", tr("more")), rad, m);
     }
     ui.text(title, rect(a.x, a.cy() - 18.0, a.w, 18.0), 13.0, 600, c.text);
     ui.text(sub, rect(a.x, a.cy() + 1.0, a.w, 16.0), 11.5, 400, c.dim);
@@ -126,10 +128,19 @@ fn wide(ui: &mut Ui, r: Rect, glyph: char, title: &str, sub: &str, on: bool, act
 fn small(ui: &mut Ui, r: Rect, glyph: char, label: &str, on: Option<bool>, act: Act) {
     let c = ui.c;
     let lit = on == Some(true);
-    ui.p.fill(r, 15.0, if lit { c.accent } else { c.card });
+    let rad = ui.control_radius(12.0);
+    if lit {
+        let top = c.accent.mix(smooth_core::color::Color::WHITE, 0.10);
+        let bot = c.accent.mix(smooth_core::color::Color::BLACK, 0.06);
+        ui.p.fill_gradient(r, rad, &[(0.0, top), (1.0, bot)], false);
+        ui.p.stroke(r.inset(0.5, 0.5), rad, 1.0, smooth_core::color::Color::WHITE.alpha(0.24));
+    } else {
+        ui.p.fill(r, rad, c.card);
+        ui.p.stroke(r.inset(0.5, 0.5), rad, 1.0, c.border());
+    }
     ui.p.icon(glyph, rect(r.x, r.y + 9.0, r.w, 24.0), 17.0, if lit { c.on_accent } else { c.text });
-    ui.center(label, rect(r.x + 3.0, r.bottom() - 25.0, r.w - 6.0, 16.0), 10.8, 400, if lit { c.on_accent } else { c.dim });
-    let s = ui.spot(r, label, 15.0, act);
+    ui.center(label, rect(r.x + 2.0, r.bottom() - 25.0, r.w - 4.0, 16.0), 10.2, if lit { 600 } else { 400 }, if lit { c.on_accent } else { c.dim });
+    let s = ui.spot(r, label, rad, act);
     if let Some(v) = on {
         s.role = Role::Toggle(v);
     }
@@ -199,7 +210,11 @@ fn main(ui: &mut Ui, mut a: Rect) {
     a.cut_top(10.0);
 
     let label = tr("Volume mixer");
+    let brad = ui.control_radius(16.0);
+    ui.p.fill(button, brad, if st.mixer { c.raised } else { c.well });
+    ui.p.stroke(button.inset(0.5, 0.5), brad, 1.0, if st.mixer { c.border_strong() } else { c.border() });
     let toggle = ui.icon_button(button, if st.mixer { g::UP } else { g::DOWN }, label, Act::Mixer);
+    toggle.glow = Some(brad);
     toggle.role = Role::Toggle(st.mixer);
     toggle.tip = Some(label.into());
 
@@ -226,6 +241,7 @@ fn main(ui: &mut Ui, mut a: Rect) {
         }
         a.cut_top(8.0);
     }
+    ui.p.fill(rect(a.x, a.y - 3.0, a.w, 1.0), 0.0, c.line);
     let mut foot = a.cut_top(36.0);
     ui.icon_button(foot.cut_right(36.0), g::POWER, tr("Power"), Act::Open(What::Menu(Menu::Power)));
     ui.icon_button(foot.cut_right(36.0), g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General)));

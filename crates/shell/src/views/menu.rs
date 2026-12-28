@@ -14,7 +14,7 @@ struct Item {
     act: Act,
     bad: bool,
 }
-const ROW: f32 = 34.0;
+const ROW: f32 = 32.0;
 const GAP: f32 = 9.0;
 /// Marks a line that only says something.
 const QUESTION: char = ' ';
@@ -168,6 +168,7 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, m: &Menu) -> (f32, f32) {
 
 pub fn draw(ui: &mut Ui, m: &Menu) {
     let c = ui.c;
+    let rad = ui.control_radius(8.0);
     let mut a = ui.p.area().inset(7.0, 7.0);
     for i in items(ui.st, ui.ctx.monitor, m) {
         let Some(i) = i else {
@@ -180,12 +181,13 @@ pub fn draw(ui: &mut Ui, m: &Menu) {
             ui.text(&i.label, r.inset(11.0, 0.0), 13.0, 600, c.text);
             continue;
         }
-        ui.spot(r, &i.label, 11.0, i.act);
+        ui.spot(r, &i.label, rad, i.act);
         let mut q = r.inset(11.0, 0.0);
         let col = if i.bad { c.bad } else { c.text };
         let place = q.cut_left(16.0);
         if i.glyph != NONE {
-            ui.p.icon(i.glyph, place, 14.0, if i.bad { c.bad } else { c.dim });
+            let gl = if i.glyph == g::STOP { g::CLOSE } else { i.glyph };
+            ui.p.icon(gl, place, 14.0, if i.bad { c.bad } else { c.dim });
         }
         q.cut_left(12.0);
         ui.text(&i.label, q, 13.0, 400, col);

@@ -51,12 +51,12 @@ choice!(
 );
 choice!(Glass { Live, Wallpaper, Solid });
 choice!(Theme { Dark, Light, Auto });
-choice!(Skin { Smooth, Aero, Rocket, Mac, Seven });
+choice!(Skin { Smooth, Aero, Seven, Win10, Win11, Mac, Rocket, Obsidian });
 choice!(BarMode { Islands, Dock, Full });
 choice!(BarAlign { Center, Left, Right });
 choice!(Dock { Near, Middle, Far });
 choice!(Corner { Left, Right });
-choice!(MotionStyle { Springy, Calm });
+choice!(MotionStyle { Springy, Fluid, Crisp, Bouncy, Calm, Instant });
 choice!(MotionSpeed { Normal, Relaxed, Snappy });
 choice!(Clock { Auto, H24, H12 });
 choice!(Units { Celsius, Fahrenheit });

@@ -142,6 +142,7 @@ pub struct Overlay {
     panels: ContainerVisual,
     touch: Touch,
     style: GlassStyle,
+    bar_style: GlassStyle,
     wall: Option<Layer>,
     lens: Lens,
     thumbs: Thumbs,
@@ -213,7 +214,14 @@ impl Overlay {
             bars,
             panels,
             touch,
-            style: GlassStyle::new(gfx, Backdrop::Solid, scale, Self::shadow(st), st.cfg.look.shadow, Self::finish(st))?,
+            style: {
+                let (s, r) = Self::shadow_spec(st);
+                GlassStyle::new(gfx, Backdrop::Solid, scale, s, r, st.cfg.look.shadow, Self::finish(st, false))?
+            },
+            bar_style: {
+                let (s, r) = Self::shadow_spec(st);
+                GlassStyle::new(gfx, Backdrop::Solid, scale, s, r, st.cfg.look.shadow, Self::finish(st, true))?
+            },
             wall: None,
             lens: Lens::new(gfx)?,
             thumbs: Thumbs::new(show),
@@ -246,23 +254,30 @@ impl Overlay {
         win::visible(input, true);
         Ok(o)
     }
-    fn shadow(st: &State) -> f32 {
-        let base = if st.pal.dark { 1.0 } else { 0.55 };
+    /// Refined per-skin shadow `(strength, reach_dip)` — crisper elevation without muddy halos.
+    fn shadow_spec(st: &State) -> (f32, f32) {
+        let dark = st.pal.dark;
         match st.cfg.look.skin {
-            Skin::Aero => base * 0.72,
-            Skin::Seven => base * 0.62,
-            Skin::Rocket => base * 0.35,
-            Skin::Mac => base * 1.15,
-            Skin::Smooth => base,
+            Skin::Smooth => if dark { (0.78, 22.0) } else { (0.42, 20.0) },
+            Skin::Aero => if dark { (0.92, 24.0) } else { (0.48, 22.0) },
+            Skin::Seven => if dark { (0.68, 22.0) } else { (0.38, 20.0) },
+            Skin::Win10 => if dark { (0.65, 18.0) } else { (0.35, 16.0) },
+            Skin::Win11 => if dark { (0.72, 24.0) } else { (0.36, 20.0) },
+            Skin::Mac => if dark { (0.88, 26.0) } else { (0.45, 22.0) },
+            Skin::Rocket => if dark { (0.55, 16.0) } else { (0.30, 14.0) },
+            Skin::Obsidian => if dark { (0.95, 26.0) } else { (0.40, 20.0) },
         }
     }
-    fn finish(st: &State) -> GlassFinish {
+    fn finish(st: &State, bar: bool) -> GlassFinish {
         match st.cfg.look.skin {
             Skin::Smooth => GlassFinish::Smooth,
-            Skin::Aero => GlassFinish::Vista,
+            Skin::Aero => if bar { GlassFinish::VistaBar } else { GlassFinish::Vista },
             Skin::Seven => GlassFinish::Seven,
-            Skin::Rocket => GlassFinish::Rocket,
+            Skin::Win10 => GlassFinish::Win10,
+            Skin::Win11 => GlassFinish::Win11,
             Skin::Mac => GlassFinish::Mac,
+            Skin::Rocket => GlassFinish::Rocket,
+            Skin::Obsidian => GlassFinish::Obsidian,
         }
     }
     /// Pixels of the window as units of the interface.
@@ -288,12 +303,18 @@ impl Overlay {
             }
             None => Backdrop::Live,
         };
-        self.style = GlassStyle::new(&self.gfx, backdrop, self.scale, Self::shadow(st), st.cfg.look.shadow, Self::finish(st))?;
+        let (sh_s, sh_r) = Self::shadow_spec(st);
+        self.style = GlassStyle::new(&self.gfx, backdrop.clone(), self.scale, sh_s, sh_r, st.cfg.look.shadow, Self::finish(st, false))?;
+        self.bar_style = GlassStyle::new(&self.gfx, backdrop, self.scale, sh_s, sh_r, st.cfg.look.shadow, Self::finish(st, true))?;
         if let Some(p) = &self.plate {
-            p.style(&self.style, &st.pal)?;
+            p.style(&self.bar_style, &st.pal)?;
         }
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
-        for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.tip, &mut self.cargo].into_iter().flatten()) {
+        for (_, s) in &mut self.bar {
+            let st_use = if matches!(s.what, What::Island(_)) { &self.bar_style } else { &self.style };
+            s.redo(&cx, st_use)?;
+        }
+        for s in [&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.tip, &mut self.cargo].into_iter().flatten() {
             s.redo(&cx, &self.style)?;
         }
         self.target = None;
@@ -400,7 +421,8 @@ impl Overlay {
                     self.bar.push((*i, s));
                 }
                 None => {
-                    let s = Surface::new(&cx, &self.style, size, &what, *r, edge)?;
+                    let st_use = if matches!(what, What::Island(_)) { &self.bar_style } else { &self.style };
+                    let s = Surface::new(&cx, st_use, size, &what, *r, edge)?;
                     let c = Carrier::new(&self.gfx, &s.glass)?;
                     self.bars.Children()?.InsertAtTop(&c.visual)?;
                     if first || !self.side.shows(*i) {
@@ -426,7 +448,7 @@ impl Overlay {
         match (want_plate.filter(|_| self.side == Side::Here), &self.plate) {
             (Some((pr, rad)), None) => {
                 let g = Glass::new(&self.gfx, size)?;
-                g.style(&self.style, &st.pal)?;
+                g.style(&self.bar_style, &st.pal)?;
                 g.set_anchor(edge.0, edge.1)?;
                 self.bars.Children()?.InsertAtBottom(&g.root)?;
                 g.move_to(Shape { rect: px(pr, self.scale), radius: rad * self.scale }, None)?;
@@ -453,7 +475,7 @@ impl Overlay {
                 BarMode::Islands => true,
                 _ if self.side != Side::Here => true,
                 _ if !matches!(s.what, What::Island(_)) => true,
-                BarMode::Dock => st.cfg.bar.anchors.contains_key(i),
+                BarMode::Dock => layout::outside_dock(st, &places, *i, s.rect, grown),
                 BarMode::Full => false,
             };
             s.glass.set_chrome(own_chrome)?;

@@ -40,6 +40,28 @@ pub fn run(args: &[String]) -> Result<()> {
         gfx.shared.set_locale(smooth_core::i18n::tag());
         let scale: f32 = val("scale").and_then(|s| s.parse().ok()).unwrap_or(1.0);
         let mut st = demo(!has("light"), val("wall"), val("accent").and_then(Color::parse));
+        if let Some(sk) = val("skin") {
+            use smooth_core::config::Skin;
+            st.cfg.look.skin = match sk {
+                "vista" | "aero" => Skin::Aero,
+                "seven" | "win7" => Skin::Seven,
+                "win10" => Skin::Win10,
+                "win11" => Skin::Win11,
+                "mac" | "macos" => Skin::Mac,
+                "rocket" => Skin::Rocket,
+                "obsidian" => Skin::Obsidian,
+                _ => Skin::Smooth,
+            };
+            st.pal = crate::app::skin_palette(st.pal.dark, st.accent, st.cfg.look.tint, st.cfg.look.skin);
+        }
+        if let Some(m) = val("mode") {
+            use smooth_core::config::BarMode;
+            st.cfg.bar.mode = match m {
+                "dock" => BarMode::Dock,
+                "full" => BarMode::Full,
+                _ => BarMode::Islands,
+            };
+        }
         let name = args.first().map_or("bar", |s| s.as_str());
         if name == "layers" {
             let dir = std::path::PathBuf::from(args.get(1).map_or(".", |s| s.as_str()));
@@ -395,12 +417,63 @@ fn agent(title: &str, phase: Phase) -> Agent {
 }
 
 fn glass(p: &mut Painter, st: &State, r: Rect, radius: f32) {
-    for i in (1..=14).rev() {
-        let g = i as f32 * 1.6;
-        p.fill(rect(r.x - g, r.y - g + 5.0, r.w + 2.0 * g, r.h + 2.0 * g), radius + g, Color::BLACK.alpha(if st.pal.dark { 0.018 } else { 0.007 }));
+    use smooth_core::config::Skin;
+    if st.cfg.look.shadow {
+        for i in (1..=10).rev() {
+            let g = i as f32 * 1.4;
+            p.fill(rect(r.x - g, r.y - g + 4.0, r.w + 2.0 * g, r.h + 2.0 * g), radius + g, Color::BLACK.alpha(if st.pal.dark { 0.022 } else { 0.009 }));
+        }
     }
-    p.fill_gradient(r, radius, &[(0.0, st.pal.tint.0), (1.0, st.pal.tint.1)], false);
-    p.stroke(r, radius, 1.0, st.pal.rim);
+    match st.cfg.look.skin {
+        Skin::Aero if st.pal.dark => {
+            let a0 = st.pal.tint.0.a;
+            let a1 = st.pal.tint.1.a;
+            if r.h <= 64.0 {
+                p.fill_gradient(
+                    r,
+                    radius,
+                    &[
+                        (0.00, rgb(0x2a3542).alpha((a0 * 0.94).clamp(0.45, 0.94))),
+                        (0.47, rgb(0x0d1219).alpha((a0 * 0.97).clamp(0.50, 0.96))),
+                        (0.49, rgb(0x030406).alpha(a1.clamp(0.65, 0.97))),
+                        (0.88, rgb(0x05070a).alpha(a1.clamp(0.68, 0.97))),
+                        (1.00, rgb(0x16202c).alpha((a0 * 0.95).clamp(0.55, 0.95))),
+                    ],
+                    false,
+                );
+            } else {
+                p.fill_gradient(
+                    r,
+                    radius,
+                    &[
+                        (0.00, rgb(0x24303e).alpha((a0 * 0.94).clamp(0.48, 0.94))),
+                        (0.14, rgb(0x111720).alpha((a0 * 0.96).clamp(0.55, 0.96))),
+                        (0.34, rgb(0x06080c).alpha(a1.clamp(0.72, 0.97))),
+                        (0.88, rgb(0x040507).alpha(a1.clamp(0.75, 0.97))),
+                        (1.00, rgb(0x121a24).alpha((a0 * 0.95).clamp(0.60, 0.95))),
+                    ],
+                    false,
+                );
+            }
+        }
+        Skin::Seven => {
+            let top = if st.pal.dark { 0.24 } else { 0.42 };
+            let lift = if st.pal.dark { 0.16 } else { 0.24 };
+            p.fill_gradient(
+                r,
+                radius,
+                &[
+                    (0.0, st.pal.tint.0.mix(Color::WHITE.alpha(st.pal.tint.0.a), top)),
+                    (0.35, st.pal.tint.0),
+                    (0.76, st.pal.tint.1),
+                    (1.0, st.pal.tint.1.mix(Color::WHITE.alpha(st.pal.tint.1.a), lift)),
+                ],
+                false,
+            );
+        }
+        _ => p.fill_gradient(r, radius, &[(0.0, st.pal.tint.0), (1.0, st.pal.tint.1)], false),
+    }
+    p.stroke(r.inset(0.5, 0.5), radius, 1.15, st.pal.rim);
 }
 
 /// One view the way the compositor would show it.
@@ -468,16 +541,22 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
         match list.first() {
             None => {
                 let all = layout::islands(st, sh, &mut ctx, None);
-                for (i, r) in all {
-                    let r = r.offset(0.0, h - ctx.h);
-                    let what = What::Island(i);
-                    glass(p, st, r, views::radius(&what, r.h));
-                    view(p, st, ctx, &what, r);
+                if let Some((pr, rad)) = layout::bar_plate(st, ctx, &all, None) {
+                    glass(p, st, pr.offset(0.0, h - ctx.h), rad);
+                }
+                for (i, r) in &all {
+                    let dr = r.offset(0.0, h - ctx.h);
+                    let what = What::Island(*i);
+                    let own = st.cfg.bar.mode == smooth_core::config::BarMode::Islands || (st.cfg.bar.mode == smooth_core::config::BarMode::Dock && layout::outside_dock(st, &all, *i, *r, None));
+                    if own {
+                        glass(p, st, dr, views::radius_for(&what, dr.h, st.cfg.look.skin));
+                    }
+                    view(p, st, ctx, &what, dr);
                 }
             }
             Some(x) => {
                 let r = rect(40.0, 40.0, w - 80.0, h - 80.0);
-                glass(p, st, r, views::radius(x, r.h));
+                glass(p, st, r, views::radius_for(x, r.h, st.cfg.look.skin));
                 view(p, st, ctx, x, r);
             }
         }

@@ -239,8 +239,27 @@ impl<'a, 'p> Ui<'a, 'p> {
         self.p.text(s, rect(r.x, r.y, r.w, h.min(r.h) + 1.0), TextStyle { size, weight: 400, align: Align::Left, color, wrap: true });
         h
     }
+    /// Corner radius adapted to the active skin's architectural geometry.
+    pub fn control_radius(&self, base: f32) -> f32 {
+        use smooth_core::config::Skin;
+        match self.st.cfg.look.skin {
+            Skin::Win10 => (base * 0.28).clamp(2.0, 4.0),
+            Skin::Aero | Skin::Seven | Skin::Win11 | Skin::Rocket => (base * 0.72).clamp(5.0, 10.0),
+            Skin::Smooth | Skin::Mac | Skin::Obsidian => base,
+        }
+    }
     pub fn card(&self, r: Rect) {
-        self.p.fill(r, 16.0, self.c.card);
+        let rad = self.control_radius(12.0);
+        self.p.fill(r, rad, self.c.card);
+        if self.st.cfg.look.skin == smooth_core::config::Skin::Aero && self.c.dark && r.h >= 28.0 {
+            let top = rect(r.x + 1.0, r.y + 1.0, (r.w - 2.0).max(0.0), (r.h * 0.48).max(1.0));
+            self.p.fill_gradient(top, (rad - 1.0).max(1.0), &[(0.0, Color::WHITE.alpha(0.065)), (1.0, Color::WHITE.alpha(0.01))], false);
+        }
+        let inset = rad.max(6.0);
+        if r.w > inset * 2.0 + 4.0 {
+            self.p.fill(rect(r.x + inset, r.y + 1.0, r.w - inset * 2.0, 1.0), 0.5, self.c.top_sheen());
+        }
+        self.p.stroke(r.inset(0.5, 0.5), rad, 1.0, self.c.border());
     }
     /// Make an area clickable.
     pub fn spot(&mut self, r: Rect, label: &str, glow: f32, act: Act) -> &mut Spot {
@@ -265,13 +284,22 @@ impl<'a, 'p> Ui<'a, 'p> {
         self.spot(r, label, r.h / 2.0, act)
     }
     pub fn button(&mut self, r: Rect, glyph: Option<char>, label: &str, kind: Kind, act: Act) -> &mut Spot {
-        let (bg, fg) = match kind {
-            Kind::Primary => (self.c.accent, self.c.on_accent),
-            Kind::Normal => (self.c.track, self.c.text),
-            Kind::Quiet => (Color::BLACK.alpha(0.0), self.c.dim),
+        let q = self.control_radius((r.h / 2.0).min(10.0));
+        let fg = match kind {
+            Kind::Primary => {
+                let top = self.c.accent.mix(Color::WHITE, 0.12);
+                let bot = self.c.accent.mix(Color::BLACK, 0.08);
+                self.p.fill_gradient(r, q, &[(0.0, top), (1.0, bot)], false);
+                self.p.stroke(r.inset(0.5, 0.5), q, 1.0, Color::WHITE.alpha(0.24));
+                self.c.on_accent
+            }
+            Kind::Normal => {
+                self.p.fill(r, q, self.c.track);
+                self.p.stroke(r.inset(0.5, 0.5), q, 1.0, self.c.border());
+                self.c.text
+            }
+            Kind::Quiet => self.c.dim,
         };
-        let q = (r.h / 2.0).min(14.0);
-        self.p.fill(r, q, bg);
         match glyph {
             Some(gl) if label.is_empty() => self.p.icon(gl, r, 14.0, fg),
             Some(gl) => {
@@ -291,20 +319,51 @@ impl<'a, 'p> Ui<'a, 'p> {
         self.spot(r, label, radius, act).role = Role::Toggle(on);
     }
     fn draw_toggle(&self, r: Rect, pad: f32, on: bool) {
-        let t = rect(r.right() - pad - 42.0, r.cy() - 12.0, 42.0, 24.0);
-        self.p.fill(t, 12.0, if on { self.c.accent } else { self.c.track });
-        let x = if on { t.right() - 12.0 } else { t.x + 12.0 };
-        self.p.circle(x, t.cy(), 8.5, if on { self.c.on_accent } else { self.c.dim });
+        let t = rect(r.right() - pad - 42.0, r.cy() - 11.0, 42.0, 22.0);
+        if on {
+            self.p.fill(t, 11.0, self.c.accent);
+            self.p.stroke(t.inset(0.5, 0.5), 11.0, 1.0, Color::WHITE.alpha(0.22));
+            let x = t.right() - 11.0;
+            self.p.circle(x, t.cy(), 8.2, Color::BLACK.alpha(0.18));
+            self.p.circle(x, t.cy(), 7.4, smooth_core::color::rgb(0xfafafa));
+        } else {
+            self.p.fill(t, 11.0, self.c.well);
+            let edge = if self.c.dark { Color::WHITE.alpha(0.22) } else { Color::BLACK.alpha(0.22) };
+            self.p.stroke(t.inset(0.5, 0.5), 11.0, 1.0, edge);
+            let x = t.x + 11.0;
+            let knob = if self.c.dark { Color::WHITE.alpha(0.76) } else { Color::BLACK.alpha(0.48) };
+            self.p.circle(x, t.cy(), 6.5, knob);
+        }
     }
-    /// A thick slider with an icon inside.
+    /// A crisp slider: pill-style with an icon inside (Quick Settings), or refined track+thumb inline (Settings).
     pub fn slider(&mut self, r: Rect, value: f32, glyph: Option<char>, label: &str, slide: Slide) {
         let v = value.clamp(0.0, 1.0);
         let q = r.h / 2.0;
-        self.p.fill(r, q, self.c.track);
-        let fill = rect(r.x, r.y, (r.h + (r.w - r.h) * v).max(r.h), r.h);
-        self.p.fill(fill, q, self.c.accent);
         if let Some(gl) = glyph {
+            let rad = self.control_radius(q.min(16.0));
+            self.p.fill(r, rad, self.c.well);
+            let fill = rect(r.x, r.y, (r.h + (r.w - r.h) * v).max(r.h), r.h);
+            let top = self.c.accent.mix(Color::WHITE, 0.10);
+            self.p.fill_gradient(fill, rad, &[(0.0, top), (1.0, self.c.accent)], true);
+            self.p.stroke(r.inset(0.5, 0.5), rad, 1.0, self.c.border());
             self.p.icon(gl, rect(r.x, r.y, r.h, r.h), (r.h * 0.44).min(17.0), self.c.on_accent);
+            if fill.w > r.h + 8.0 {
+                let cap = rect(fill.right() - 10.0, r.cy() - 7.0, 3.5, 14.0);
+                self.p.fill(cap, 1.75, Color::WHITE.alpha(0.88));
+            }
+        } else {
+            let pad = 8.0;
+            let track = rect(r.x + pad, r.cy() - 3.0, (r.w - 2.0 * pad).max(8.0), 6.0);
+            self.p.fill(track, 3.0, self.c.well);
+            self.p.stroke(track, 3.0, 1.0, self.c.border());
+            let active_w = (track.w * v).max(if v > 0.0 { 6.0 } else { 0.0 });
+            if active_w > 0.0 {
+                self.p.fill(rect(track.x, track.y, active_w, track.h), 3.0, self.c.accent);
+            }
+            let cx = track.x + track.w * v;
+            self.p.circle(cx, r.cy(), 8.5, Color::BLACK.alpha(0.22));
+            self.p.circle(cx, r.cy(), 7.5, smooth_core::color::rgb(0xfafafa));
+            self.p.ring(cx, r.cy(), 6.8, 1.6, 1.0, self.c.accent, self.c.accent);
         }
         let s = self.spot(r, label, q, Act::Slide(slide));
         s.role = Role::Slider;
@@ -312,26 +371,36 @@ impl<'a, 'p> Ui<'a, 'p> {
         s.value = v;
     }
     pub fn segments(&mut self, r: Rect, items: &[(String, bool, Act)]) {
-        self.p.fill(r, 12.0, self.c.well);
-        let cells = r.inset(3.0, 3.0).columns(items.len(), 3.0);
+        let q = self.control_radius(10.0);
+        let qi = (q - 2.5).max(2.0);
+        self.p.fill(r, q, self.c.well);
+        self.p.stroke(r.inset(0.5, 0.5), q, 1.0, self.c.border());
+        let cells = r.inset(2.5, 2.5).columns(items.len(), 2.5);
         for ((label, on, act), cell) in items.iter().zip(cells) {
             if *on {
-                self.p.fill(cell, 9.5, self.c.raised);
+                self.p.fill(cell, qi, self.c.raised);
+                self.p.stroke(cell.inset(0.5, 0.5), qi, 1.0, self.c.border_strong());
             }
             self.center(label, cell.inset(4.0, 0.0), 12.5, if *on { 600 } else { 400 }, if *on { self.c.text } else { self.c.dim });
-            let s = self.spot(cell, label, 9.5, act.clone());
+            let s = self.spot(cell, label, qi, act.clone());
             s.role = Role::Radio(*on);
         }
     }
     pub fn field(&mut self, r: Rect, f: Field, placeholder: &str, glyph: Option<char>, size: f32) {
         let on = self.st.field == Some(f);
-        self.p.fill(r, (r.h / 2.0).min(14.0), if on { self.c.raised } else { self.c.well });
+        let q = self.control_radius((r.h / 2.0).min(10.0));
+        self.p.fill(r, q, if on { self.c.raised } else { self.c.well });
+        if on {
+            self.p.stroke(r.inset(0.75, 0.75), q, 1.5, self.c.accent);
+        } else {
+            self.p.stroke(r.inset(0.5, 0.5), q, 1.0, self.c.border());
+        }
         let mut a = r.inset(14.0, 0.0);
         if let Some(gl) = glyph {
             self.p.icon(gl, a.cut_left(18.0), 15.0, self.c.dim);
             a.cut_left(8.0);
         }
-        let s = self.spot(r, placeholder, 14.0, Act::Field(f));
+        let s = self.spot(r, placeholder, q, Act::Field(f));
         s.role = Role::Field;
         s.glow = None;
         self.edit(a, f, placeholder, size);

@@ -42,14 +42,22 @@ pub enum Backdrop {
 pub enum GlassFinish {
     #[default]
     Smooth,
-    /// Windows Vista: smoky obsidian/pearl glass with subtle 2-band horizon reflection.
+    /// Windows Vista: jet-black obsidian glass with smooth top specular sheen (tall panels).
     Vista,
-    /// Windows 7 Aero: luminous glacial frost glass with crisp top and bottom sheen.
+    /// Windows Vista bar: crisp 48% horizon specular gloss for thin taskbar / dock surfaces.
+    VistaBar,
+    /// Windows 7 Aero: luminous glacial crystal glass with double-edge refraction.
     Seven,
-    /// Rocketbar: sleek architectural satin bevel with crisp metallic rim.
-    Rocket,
-    /// Latest macOS: neutral frosted liquid glass with dual-edge specular rim.
+    /// Windows 10 Fluent: razor-crisp architectural Acrylic with uniform reveal border.
+    Win10,
+    /// Windows 11 Mica: soft layered Mica with directional elevation stroke.
+    Win11,
+    /// Latest macOS: neutral frosted liquid glass with bright dual-edge specular rim.
     Mac,
+    /// Rocketbar: anodized graphite/aluminum metallic bevel with crisp chrome rim.
+    Rocket,
+    /// Obsidian: pure smoked black sapphire with champagne-platinum hairline rim.
+    Obsidian,
 }
 
 pub struct GlassStyle {
@@ -61,8 +69,8 @@ pub struct GlassStyle {
 }
 
 impl GlassStyle {
-    pub fn new(gfx: &Rc<Gfx>, backdrop: Backdrop, scale: f32, strength: f32, shadow: bool, finish: GlassFinish) -> Result<GlassStyle> {
-        let (reach, corner) = ((34.0 * scale).round(), (22.0 * scale).round());
+    pub fn new(gfx: &Rc<Gfx>, backdrop: Backdrop, scale: f32, strength: f32, reach_dip: f32, shadow: bool, finish: GlassFinish) -> Result<GlassStyle> {
+        let (reach, corner) = ((reach_dip.clamp(12.0, 32.0) * scale).round(), (18.0 * scale).round());
         let inset = reach + corner;
         let n = (inset * 2.0) as u32 + 2;
         let px = shadow_pixels(n, reach, corner, strength);
@@ -269,39 +277,63 @@ impl Glass {
             stops.Append(&c.CreateColorGradientStopWithOffsetAndColor(at, ui_color(col))?)
         };
         match s.finish {
-            GlassFinish::Smooth => {
+            GlassFinish::Smooth | GlassFinish::Win10 | GlassFinish::Win11 | GlassFinish::Obsidian => {
                 stop(0.0, p.tint.0)?;
                 stop(1.0, p.tint.1)?;
             }
             GlassFinish::Vista => {
-                let gloss = if p.dark { 0.16 } else { 0.28 };
-                let mid = if p.dark { 0.05 } else { 0.10 };
-                let deep = if p.dark { 0.20 } else { 0.05 };
-                stop(0.0, p.tint.0.mix(Color::WHITE.alpha(p.tint.0.a), gloss))?;
-                stop(0.47, p.tint.0.mix(Color::WHITE.alpha(p.tint.0.a), mid))?;
-                stop(0.50, p.tint.1)?;
-                stop(1.0, p.tint.1.mix(Color::BLACK.alpha(p.tint.1.a), deep))?;
+                if p.dark {
+                    // Refined top-weighted obsidian glass sheen for tall menus/windows (no hard mid-panel seam).
+                    let a0 = p.tint.0.a;
+                    let a1 = p.tint.1.a;
+                    stop(0.00, smooth_shapes::color::rgb(0x24303e).alpha((a0 * 0.94).clamp(0.48, 0.94)))?;
+                    stop(0.14, smooth_shapes::color::rgb(0x111720).alpha((a0 * 0.96).clamp(0.55, 0.96)))?;
+                    stop(0.34, smooth_shapes::color::rgb(0x06080c).alpha(a1.clamp(0.72, 0.97)))?;
+                    stop(0.88, smooth_shapes::color::rgb(0x040507).alpha(a1.clamp(0.75, 0.97)))?;
+                    stop(1.00, smooth_shapes::color::rgb(0x121a24).alpha((a0 * 0.95).clamp(0.60, 0.95)))?;
+                } else {
+                    stop(0.00, Color::WHITE.alpha(0.92))?;
+                    stop(0.22, smooth_shapes::color::rgb(0xe8eef6).alpha(p.tint.0.a))?;
+                    stop(1.00, smooth_shapes::color::rgb(0xd4dde8).alpha(p.tint.1.a))?;
+                }
+            }
+            GlassFinish::VistaBar => {
+                if p.dark {
+                    // Iconic Windows Vista jet-black obsidian bar with crisp 48% horizon specular drop.
+                    let a0 = p.tint.0.a;
+                    let a1 = p.tint.1.a;
+                    stop(0.00, smooth_shapes::color::rgb(0x2a3542).alpha((a0 * 0.94).clamp(0.45, 0.94)))?;
+                    stop(0.47, smooth_shapes::color::rgb(0x0d1219).alpha((a0 * 0.97).clamp(0.50, 0.96)))?;
+                    stop(0.49, smooth_shapes::color::rgb(0x030406).alpha(a1.clamp(0.65, 0.97)))?;
+                    stop(0.88, smooth_shapes::color::rgb(0x05070a).alpha(a1.clamp(0.68, 0.97)))?;
+                    stop(1.00, smooth_shapes::color::rgb(0x16202c).alpha((a0 * 0.95).clamp(0.55, 0.95)))?;
+                } else {
+                    stop(0.00, Color::WHITE.alpha(0.90))?;
+                    stop(0.47, smooth_shapes::color::rgb(0xe6ecf4).alpha(p.tint.0.a))?;
+                    stop(0.49, smooth_shapes::color::rgb(0xcfd8e4).alpha(p.tint.1.a))?;
+                    stop(1.00, smooth_shapes::color::rgb(0xdfe7f0).alpha(p.tint.1.a))?;
+                }
             }
             GlassFinish::Seven => {
                 let top = if p.dark { 0.24 } else { 0.42 };
-                let lift = if p.dark { 0.12 } else { 0.20 };
-                stop(0.0, p.tint.0.mix(Color::WHITE.alpha(p.tint.0.a), top))?;
-                stop(0.36, p.tint.0)?;
-                stop(0.78, p.tint.1)?;
-                stop(1.0, p.tint.1.mix(Color::WHITE.alpha(p.tint.1.a), lift))?;
+                let lift = if p.dark { 0.16 } else { 0.24 };
+                stop(0.00, p.tint.0.mix(Color::WHITE.alpha(p.tint.0.a), top))?;
+                stop(0.35, p.tint.0)?;
+                stop(0.76, p.tint.1)?;
+                stop(1.00, p.tint.1.mix(Color::WHITE.alpha(p.tint.1.a), lift))?;
             }
             GlassFinish::Rocket => {
-                let top = if p.dark { 0.11 } else { 0.24 };
-                stop(0.0, p.tint.0.mix(Color::WHITE.alpha(p.tint.0.a), top))?;
-                stop(0.16, p.tint.0)?;
-                stop(1.0, p.tint.1)?;
+                let top = if p.dark { 0.14 } else { 0.26 };
+                stop(0.00, p.tint.0.mix(Color::WHITE.alpha(p.tint.0.a), top))?;
+                stop(0.15, p.tint.0)?;
+                stop(1.00, p.tint.1)?;
             }
             GlassFinish::Mac => {
-                let top = if p.dark { 0.15 } else { 0.30 };
-                let bot = if p.dark { 0.08 } else { 0.16 };
-                stop(0.0, p.tint.0.mix(Color::WHITE.alpha(p.tint.0.a), top))?;
-                stop(0.50, p.tint.0)?;
-                stop(1.0, p.tint.1.mix(Color::WHITE.alpha(p.tint.1.a), bot))?;
+                let top = if p.dark { 0.16 } else { 0.32 };
+                let bot = if p.dark { 0.10 } else { 0.18 };
+                stop(0.00, p.tint.0.mix(Color::WHITE.alpha(p.tint.0.a), top))?;
+                stop(0.48, p.tint.0)?;
+                stop(1.00, p.tint.1.mix(Color::WHITE.alpha(p.tint.1.a), bot))?;
             }
         }
         self.tint.SetBrush(&tint)?;
@@ -316,31 +348,55 @@ impl Glass {
         let stroke_w = match s.finish {
             GlassFinish::Smooth => {
                 rstop(0.0, p.rim)?;
-                rstop(1.0, p.rim.alpha(p.rim.a * 0.3))?;
+                rstop(0.55, p.rim.alpha(p.rim.a * 0.48))?;
+                rstop(1.0, p.rim.alpha(p.rim.a * 0.56))?;
                 1.0
             }
-            GlassFinish::Vista => {
+            GlassFinish::Vista | GlassFinish::VistaBar => {
                 rstop(0.0, p.rim)?;
-                rstop(0.5, p.rim.alpha(p.rim.a * 0.45))?;
-                rstop(1.0, p.rim.alpha(p.rim.a * 0.2))?;
-                1.2
+                rstop(0.48, p.rim.alpha(p.rim.a * 0.42))?;
+                rstop(1.0, p.rim.alpha(p.rim.a * 0.55))?;
+                1.25
             }
             GlassFinish::Seven => {
                 rstop(0.0, p.rim)?;
-                rstop(0.5, p.rim.alpha(p.rim.a * 0.45))?;
-                rstop(1.0, p.rim.alpha(p.rim.a * 0.72))?;
-                1.25
+                rstop(0.50, p.rim.alpha(p.rim.a * 0.42))?;
+                rstop(1.0, p.rim.alpha(p.rim.a * 0.78))?;
+                1.3
+            }
+            GlassFinish::Win10 => {
+                rstop(0.0, p.rim)?;
+                rstop(1.0, p.rim)?;
+                1.0
+            }
+            GlassFinish::Win11 => {
+                if p.dark {
+                    rstop(0.0, p.rim)?;
+                    rstop(0.5, p.rim.alpha(p.rim.a * 0.6))?;
+                    rstop(1.0, p.rim.alpha(p.rim.a * 0.5))?;
+                } else {
+                    rstop(0.0, p.rim.alpha(p.rim.a * 0.5))?;
+                    rstop(1.0, p.rim)?;
+                }
+                1.0
             }
             GlassFinish::Rocket => {
                 rstop(0.0, p.rim)?;
-                rstop(1.0, p.rim.alpha(p.rim.a * 0.55))?;
-                1.0
+                rstop(0.5, p.rim.alpha(p.rim.a * 0.48))?;
+                rstop(1.0, p.rim.alpha(p.rim.a * 0.62))?;
+                1.1
             }
             GlassFinish::Mac => {
                 rstop(0.0, p.rim)?;
-                rstop(0.5, p.rim.alpha(p.rim.a * 0.4))?;
-                rstop(1.0, p.rim.alpha(p.rim.a * 0.68))?;
+                rstop(0.50, p.rim.alpha(p.rim.a * 0.34))?;
+                rstop(1.0, p.rim.alpha(p.rim.a * 0.76))?;
                 1.35
+            }
+            GlassFinish::Obsidian => {
+                rstop(0.0, p.rim)?;
+                rstop(0.5, p.rim.alpha(p.rim.a * 0.45))?;
+                rstop(1.0, p.rim.alpha(p.rim.a * 0.35))?;
+                1.0
             }
         };
         let shape = self.rim.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?;

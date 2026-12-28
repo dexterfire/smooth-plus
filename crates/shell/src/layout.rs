@@ -36,6 +36,20 @@ pub fn dock_gap(_st: &State) -> f32 {
     10.0
 }
 
+/// Whether an island stands outside the unified `BarMode::Dock` plate (corner-anchored, grown, or detached ShowDesktop).
+pub fn outside_dock(st: &State, places: &[(Island, Rect)], i: Island, r: Rect, grown: Option<(Island, (f32, f32))>) -> bool {
+    if st.cfg.bar.anchors.contains_key(&i) || grown.is_some_and(|(g, _)| g == i) {
+        return true;
+    }
+    if i == Island::ShowDesktop {
+        let max_other = places.iter().filter(|(k, _)| *k != Island::ShowDesktop && !st.cfg.bar.anchors.contains_key(k)).map(|(_, o)| o.right()).fold(0.0f32, f32::max);
+        if max_other > 0.0 && r.x > max_other + GAP + 2.0 {
+            return true;
+        }
+    }
+    false
+}
+
 /// Unified glass plate behind the bar when `BarMode::Dock` or `BarMode::Full` is active.
 pub fn bar_plate(st: &State, ctx: Ctx, places: &[(Island, Rect)], grown: Option<(Island, (f32, f32))>) -> Option<(Rect, f32)> {
     let bottom = st.cfg.bar.edge == Edge::Bottom;
@@ -51,7 +65,7 @@ pub fn bar_plate(st: &State, ctx: Ctx, places: &[(Island, Rect)], grown: Option<
             let mut min_y = f32::MAX;
             let mut max_y = f32::MIN;
             for (i, r) in places {
-                if st.cfg.bar.anchors.contains_key(i) || grown.is_some_and(|(g, _)| g == *i) {
+                if outside_dock(st, places, *i, *r, grown) {
                     continue;
                 }
                 min_x = min_x.min(r.x);
