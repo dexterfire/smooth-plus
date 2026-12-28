@@ -171,6 +171,8 @@ pub struct Look {
     pub glass: Glass,
     /// 0.3 (clear) – 0.95 (nearly solid).
     pub tint: f32,
+    /// Off hides the drop shadow under the glass.
+    pub shadow: bool,
     /// `#rrggbb`; empty follows the wallpaper.
     pub accent: String,
     pub font: String,
@@ -326,6 +328,7 @@ impl Default for Look {
             theme: Theme::Auto,
             glass: Glass::Live,
             tint: 0.62,
+            shadow: true,
             accent: String::new(),
             font: String::new(),
             style: MotionStyle::Springy,
@@ -488,6 +491,16 @@ mod tests {
         let saved = Config::parse(&toml::to_string_pretty(&c).unwrap());
         assert!(saved.bar.middle_click_closes);
         assert!(!saved.bar.magnify);
+    }
+
+    #[test]
+    fn shadow_is_on_by_default_and_round_trips() {
+        assert!(Config::default().look.shadow);
+        assert!(!Config::parse("[look]\nshadow = false").look.shadow);
+        let mut c = Config::default();
+        c.look.shadow = false;
+        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+        assert_eq!(Config::parse("[look]\nshadow = \"no\"\n").look.shadow, true);
     }
 
     #[test]
