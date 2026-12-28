@@ -181,13 +181,33 @@ pub struct Ui<'a, 'p> {
 }
 
 /// What depends on the screen the view is on.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Ctx {
     /// How many app buttons fit in the bar.
     pub apps: usize,
     pub monitor: isize,
     pub w: f32,
     pub h: f32,
+    /// Optional width cap for the pill when space is tight (`0.0` = natural width).
+    pub pill_max: f32,
+    /// Per-island compression level (2 bits per `Island::ALL` index: `0` = full, `1` = compact, `2` = minimal).
+    pub compact: u32,
+}
+
+impl Ctx {
+    pub fn new(apps: usize, monitor: isize, w: f32, h: f32) -> Self {
+        Self { apps, monitor, w, h, pill_max: 0.0, compact: 0 }
+    }
+    fn slot(i: smooth_core::config::Island) -> u32 {
+        smooth_core::config::Island::ALL.iter().position(|x| *x == i).unwrap_or(0) as u32 * 2
+    }
+    pub fn compact_of(self, i: smooth_core::config::Island) -> u8 {
+        ((self.compact >> Self::slot(i)) & 0b11) as u8
+    }
+    pub fn set_compact(&mut self, i: smooth_core::config::Island, level: u8) {
+        let s = Self::slot(i);
+        self.compact = (self.compact & !(0b11 << s)) | ((level.min(2) as u32) << s);
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]

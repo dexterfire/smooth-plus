@@ -46,7 +46,7 @@ pub struct Cargo {
 
 /// Which island a panel grows out of, if it does.
 pub fn grows_from(st: &State, w: &What) -> Option<Island> {
-    if st.cfg.bar.floating_panels {
+    if st.cfg.bar.floating_panels || (st.cfg.bar.start_centered && matches!(w, What::Start)) {
         None
     } else {
         panel_owner(w)
@@ -199,7 +199,7 @@ impl Overlay {
         root.Children()?.InsertAtTop(&bars)?;
         root.Children()?.InsertAtTop(&panels)?;
         let o = Overlay {
-            ctx: Ctx { apps: 0, monitor: m.id, w: m.w as f32 / scale, h: m.h as f32 / scale },
+            ctx: Ctx::new(0, m.id, m.w as f32 / scale, m.h as f32 / scale),
             m: m.clone(),
             scale,
             show,
@@ -416,6 +416,7 @@ impl Overlay {
                 What::Menu(_) => layout::at(st, cx.ctx, p.from.x, p.from.y, s),
                 // Magnified apps reach above the bar.
                 What::Tip(_) => layout::above(st, cx.ctx, p.from, s, if apps.is_some_and(|a| a.contains(p.from.cx(), p.from.cy())) { 19.0 } else { 9.0 }),
+                What::Start if st.cfg.bar.start_centered => layout::popover(st, cx.ctx, rect(cx.ctx.w / 2.0, p.from.y, 0.0, p.from.h), s),
                 w if st.cfg.bar.floating_panels && panel_owner(w).is_some() => layout::popover(st, cx.ctx, p.from, s),
                 _ => layout::above(st, cx.ctx, p.from, s, layout::dock_gap(st)),
             }
@@ -437,6 +438,7 @@ impl Overlay {
                     let at = match &p.what {
                         What::Menu(_) => (p.from.x, p.from.y),
                         _ if anchor == (0.5, 0.5) => (r.cx(), r.cy()),
+                        What::Start if st.cfg.bar.start_centered => (r.cx(), if bottom { r.bottom() } else { r.y }),
                         _ => (p.from.cx(), if bottom { r.bottom() } else { r.y }),
                     };
                     let time = if p.what == What::Switcher { motion.popover().mul_f32(0.6) } else { motion.popover() };
@@ -999,6 +1001,9 @@ mod tests {
             assert_eq!(grows_from(&st, &What::Quick(Quick::Main)), (!floating).then_some(Island::Status));
             assert_eq!(grows_from(&st, &What::Widget(Island::Github)), None);
         }
+        st.cfg.bar.floating_panels = false;
+        st.cfg.bar.start_centered = true;
+        assert_eq!(grows_from(&st, &What::Start), None);
     }
     #[test]
     fn the_bar_leaves_only_when_nobody_needs_it() {
