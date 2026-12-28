@@ -11,7 +11,7 @@ use crate::win::{self, Call, Ev};
 use smooth_compose::{Bitmap, Gfx};
 use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{Color, Palette};
-use smooth_core::config::{Agents, Config, DiskShows, Edge, Glass, Hide, Island, MotionSpeed, MotionStyle, Seat, Theme};
+use smooth_core::config::{Agents, Config, DiskShows, Edge, Glass, Hide, Island, MotionSpeed, MotionStyle, Seat, Skin, Theme};
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
 use smooth_core::release::{Memory, News, Version};
@@ -1198,13 +1198,35 @@ impl App {
             reduced: !sys.animations,
         };
         self.st.pal = Palette::new(dark, accent, cfg.look.tint);
+        // Skin is a minimal stylisation on top of the same glass: hue, body and rim.
+        let skin = cfg.look.skin;
+        if skin != Skin::Smooth {
+            let (hue, sat, light) = match skin {
+                Skin::Aero => (0.57, 0.55, 0.90),
+                Skin::Seven => (0.58, 0.45, 0.93),
+                Skin::Rocket => (0.62, 0.22, 0.09),
+                Skin::Mac => (0.60, 0.12, if dark { 0.16 } else { 0.96 }),
+                Skin::Smooth => unreachable!(),
+            };
+            let base = Color::from_hsl(hue, sat, light);
+            let strength = if skin == Skin::Mac { 0.86 } else { cfg.look.tint };
+            let p = Palette::new(dark, accent, strength);
+            self.st.pal = Palette {
+                tint: (base.alpha(strength), base.alpha((strength + 0.06).min(0.97))),
+                solid: base,
+                rim: if dark { Color::WHITE.alpha(0.24) } else { Color::WHITE.alpha(0.82) },
+                ..p
+            };
+        }
     }
     /// Without transparency in Windows there is nothing to blur.
     fn solid(&self) -> bool {
-        !self.st.look.transparency || self.st.cfg.look.glass == Glass::Solid
+        !self.st.look.transparency || self.st.cfg.look.glass == Glass::Solid || self.st.cfg.look.skin == Skin::Rocket
     }
     fn wallpaper_glass(&self) -> bool {
-        self.st.cfg.look.glass == Glass::Wallpaper || (self.st.cfg.look.glass == Glass::Live && !util::win11())
+        self.st.cfg.look.glass == Glass::Wallpaper
+            || matches!(self.st.cfg.look.skin, Skin::Rocket | Skin::Mac)
+            || (self.st.cfg.look.glass == Glass::Live && !util::win11())
     }
     pub fn restyle(&mut self) {
         let solid = self.solid();

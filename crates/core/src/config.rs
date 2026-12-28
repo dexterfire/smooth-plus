@@ -51,6 +51,10 @@ choice!(
 );
 choice!(Glass { Live, Wallpaper, Solid });
 choice!(Theme { Dark, Light, Auto });
+choice!(Skin { Smooth, Aero, Rocket, Mac, Seven });
+choice!(BarAlign { Center, Left, Right });
+choice!(Dock { Near, Middle, Far });
+choice!(Corner { Left, Right });
 choice!(MotionStyle { Springy, Calm });
 choice!(MotionSpeed { Normal, Relaxed, Snappy });
 choice!(Clock { Auto, H24, H12 });
@@ -173,6 +177,8 @@ pub struct Look {
     pub tint: f32,
     /// Off hides the drop shadow under the glass.
     pub shadow: bool,
+    /// Visual styling inspired by classic shells, kept minimal.
+    pub skin: Skin,
     /// `#rrggbb`; empty follows the wallpaper.
     pub accent: String,
     pub font: String,
@@ -186,6 +192,14 @@ pub struct Look {
 #[serde(default)]
 pub struct Bar {
     pub edge: Edge,
+    /// Where the row of islands sits along the edge.
+    pub align: BarAlign,
+    /// Start opens in the middle of the screen, as in Windows 11.
+    pub start_centered: bool,
+    /// How high above the edge the floating tips and popovers sit.
+    pub dock: Dock,
+    /// Islands pinned to the left or right corner stay there while others move.
+    pub anchors: BTreeMap<Island, Corner>,
     pub order: Vec<Island>,
     pub all_screens: bool,
     /// Only with a bar on every screen.
@@ -227,6 +241,11 @@ impl Bar {
 impl Bar {
     pub const ICON_SIZE_MIN: f32 = 16.0;
     pub const ICON_SIZE_MAX: f32 = 32.0;
+
+    /// Islands pinned to a corner, in the order they were pinned.
+    pub fn anchored(&self, corner: Corner) -> impl Iterator<Item = Island> + '_ {
+        self.anchors.iter().filter(move |(_, c)| **c == corner).map(|(i, _)| *i)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -329,6 +348,7 @@ impl Default for Look {
             glass: Glass::Live,
             tint: 0.62,
             shadow: true,
+            skin: Skin::Smooth,
             accent: String::new(),
             font: String::new(),
             style: MotionStyle::Springy,
@@ -343,6 +363,10 @@ impl Default for Bar {
         use Island::*;
         Self {
             edge: Edge::Bottom,
+            align: BarAlign::Center,
+            start_centered: false,
+            dock: Dock::Near,
+            anchors: BTreeMap::new(),
             order: vec![Disk, Memory, Cpu, Status, Pill, Apps, Ai],
             all_screens: true,
             apps_on: AppsOn::Everywhere,
@@ -451,6 +475,7 @@ impl Config {
         if crate::i18n::find(&self.general.language).is_none() {
             self.general.language = crate::i18n::AUTO.into();
         }
+        self.bar.anchors.retain(|i, _| self.bar.order.contains(i));
         let mut seen = std::collections::HashSet::new();
         self.bar.order.retain(|i| seen.insert(*i));
         for (must, at) in [(Island::Pill, self.bar.order.len() / 2), (Island::Status, 0), (Island::Apps, usize::MAX)] {
@@ -491,6 +516,24 @@ mod tests {
         let saved = Config::parse(&toml::to_string_pretty(&c).unwrap());
         assert!(saved.bar.middle_click_closes);
         assert!(!saved.bar.magnify);
+    }
+
+    #[test]
+    fn new_options_round_trip_and_defaults() {
+        let c = Config::default();
+        assert_eq!((c.look.skin, c.bar.align, c.bar.dock, c.bar.start_centered), (Skin::Smooth, BarAlign::Center, Dock::Near, false));
+        assert!(c.bar.anchors.is_empty());
+        let mut c = Config::parse("[look]\nskin = \"mac\"\n[bar]\nstart_centered = true\nalign = \"left\"\ndock = \"far\"\nanchors = { cpu = \"left\", apps = \"right\" }");
+        assert_eq!(c.look.skin, Skin::Mac);
+        assert!(c.bar.start_centered);
+        assert_eq!((c.bar.align, c.bar.dock), (BarAlign::Left, Dock::Far));
+        assert_eq!(c.bar.anchors.get(&Island::Cpu), Some(&Corner::Left));
+        assert_eq!(c.bar.anchors.get(&Island::Apps), Some(&Corner::Right));
+        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+        c.bar.order.retain(|i| *i != Island::Cpu);
+        c.repair();
+        assert!(!c.bar.anchors.contains_key(&Island::Cpu), "anchor of a hidden island is dropped");
+        assert_eq!(c.bar.anchors.get(&Island::Apps), Some(&Corner::Right));
     }
 
     #[test]

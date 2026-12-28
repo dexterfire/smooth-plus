@@ -1,3 +1,4 @@
+<p align="right"><a href="README.ru.md">🇷🇺 Русский</a> · <strong>English</strong></p>
 <p align="center"><img src="docs/images/banner.webp" width="100%" alt="The bar over three wallpapers: its glass takes their colours while the pill shows music, a message and the volume"></p>
 <h1 align="center">Smooth</h1>
 <p align="center">A shell for Windows 11: a floating bar of glass islands, and one pill that grows into whatever you need.</p>

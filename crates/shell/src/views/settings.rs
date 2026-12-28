@@ -227,6 +227,16 @@ fn rows(l: &mut List, p: Page) {
                 l.ui.slider(r, (cfg.look.tint - 0.3) / 0.65, None, tr("Tint"), Slide::Tint);
             }
             l.toggle(tr("Shadow"), tr("Soft shadow under the bar and panels"), cfg.look.shadow, |c| c.look.shadow ^= true);
+            l.pick(
+                tr("Style"),
+                tr("Minimal stylisation inspired by classic shells"),
+                picks!(cfg.look.skin, look.skin;
+                    tr("Smooth") => Skin::Smooth,
+                    tr("Aero") => Skin::Aero,
+                    tr("Windows 7") => Skin::Seven,
+                    tr("Rocketbar") => Skin::Rocket,
+                    "macOS" => Skin::Mac),
+            );
             accent(l);
             l.field(tr("Typeface"), tr("Name of an installed font; empty for the system one"), Field::Font, "Segoe UI");
             l.section(tr("Motion"));
@@ -241,6 +251,17 @@ fn rows(l: &mut List, p: Page) {
         Page::Bar => {
             l.section(tr("Position"));
             l.pick(tr("Place on the screen"), "", picks!(cfg.bar.edge, bar.edge; tr("Bottom") => Edge::Bottom, tr("Top") => Edge::Top));
+            l.pick(
+                tr("Row alignment"),
+                "",
+                picks!(cfg.bar.align, bar.align; tr("Center") => BarAlign::Center, tr("Left") => BarAlign::Left, tr("Right") => BarAlign::Right),
+            );
+            l.toggle(tr("Start in the middle"), tr("Centre the app icons and open Start in the middle of the screen"), cfg.bar.start_centered, |c| c.bar.start_centered ^= true);
+            l.pick(
+                tr("Dock height"),
+                tr("How high floating groups sit above the bar"),
+                picks!(cfg.bar.dock, bar.dock; tr("Near") => Dock::Near, tr("Middle") => Dock::Middle, tr("Far") => Dock::Far),
+            );
             l.toggle(tr("On every screen"), "", cfg.bar.all_screens, |c| c.bar.all_screens ^= true);
             if cfg.bar.all_screens {
                 l.pick(
@@ -261,7 +282,53 @@ fn rows(l: &mut List, p: Page) {
                 Hide::Always => l.note(tr("The pill still comes out for notifications, codes and the volume.")),
             }
             l.section(tr("Islands"));
-            l.note(tr("Drag islands along the bar to arrange them."));
+            l.note(tr("Drag islands along the bar to arrange them, or move them here. Pin one to a corner to keep it from moving."));
+            for (n, i) in cfg.bar.order.iter().copied().enumerate() {
+                let name = island_name(i);
+                let corner = cfg.bar.anchors.get(&i).copied();
+                let left = n > 0;
+                let right = n + 1 < cfg.bar.order.len();
+                let mv = |d: isize| -> Change {
+                    Rc::new(move |c: &mut Config| {
+                        let from = c.bar.order.iter().position(|x| *x == i);
+                        if let Some(a) = from {
+                            let b = (a as isize + d).clamp(0, c.bar.order.len() as isize - 1) as usize;
+                            c.bar.order.remove(a);
+                            c.bar.order.insert(b, i);
+                        }
+                    })
+                };
+                let pin = |corner: Option<Corner>| -> Change {
+                    Rc::new(move |c: &mut Config| match corner {
+                        Some(k) => { c.bar.anchors.insert(i, k); }
+                        None => { c.bar.anchors.remove(&i); }
+                    })
+                };
+                let items = [
+                    (tr("Free"), corner.is_none(), pin(None)),
+                    (tr("Left"), corner == Some(Corner::Left), pin(Some(Corner::Left))),
+                    (tr("Right"), corner == Some(Corner::Right), pin(Some(Corner::Right))),
+                ]
+                .into_iter()
+                .map(|(label, on, f)| (label.to_string(), on, Act::Set(f)))
+                .collect::<Vec<_>>();
+                let widest = items.iter().map(|(label, _, _)| l.ui.p.measure(label, 12.5, 600)).fold(0.0, f32::max);
+                let w = ((widest + 26.0) * 3.0).min((l.a.w - 2.0 * ROW_PAD) * 0.55);
+                let Some(q) = l.row(name, "", w + 76.0) else { continue };
+                let seg = rect(q.right() - w, q.cy() - 15.0, w, 30.0);
+                l.ui.segments(seg, &items);
+                let mut x = seg.x - 72.0;
+                for (glyph, label, on, act) in [
+                    (g::LEFT, tr("Move left"), left, mv(-1)),
+                    (g::RIGHT, tr("Move right"), right, mv(1)),
+                ] {
+                    let r = rect(x, q.cy() - 14.0, 28.0, 28.0);
+                    x += 34.0;
+                    if on {
+                        l.ui.icon_button(r, glyph, label, Act::Set(act));
+                    }
+                }
+            }
             l.button(tr("Tray icons"), "", tr("Choose"), Act::Open(What::Quick(Quick::Tray)));
             for i in Island::ALL.iter().copied().filter(|i| !i.fixed() && *i != Island::Tray) {
                 let on = cfg.bar.order.contains(&i);
